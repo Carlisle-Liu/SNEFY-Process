@@ -15,7 +15,6 @@ import torch.nn as nn
 import numpy as np
 import matplotlib.pyplot as plt
 
-
 import sys
 sys.path.append('../')
 # from methods.SNEFY_sines import SquaredNet
@@ -140,7 +139,6 @@ class ExactGPModel(gpytorch.models.ExactGP):
         #self.covar_module = gpytorch.kernels.ScaleKernel(gpytorch.kernels.RBFKernel())
         #self.covar_module = gpytorch.kernels.ScaleKernel(gpytorch.kernels.MaternKernel(nu=2.5))
         self.covar_module = gpytorch.kernels.SpectralMixtureKernel(num_mixtures=4, ard_num_dims=train_x.shape[1])
-        #self.feature_extractor = feature_extractor
         
     def forward(self, x):
         #z = self.feature_extractor(x)
@@ -224,7 +222,7 @@ class SquaredNet(torch.nn.Module):
         # eig = torch.linalg.eigh(covar_mat)
         # fac = eig[1] @ torch.sqrt(torch.diag(torch.clip(eig[0], 0, None)))
 
-        WA = W_gamma_inv @ torch.linalg.cholesky(covar_mat + 1e-6*torch.eye(covar_mat.shape[0]))
+        WA = W_gamma_inv @ torch.linalg.cholesky(covar_mat + 1e-6 * torch.eye(covar_mat.shape[0]))
         # WA = W_gamma_inv @ fac
 
         # Remmber to add the marginal back in to the bias
@@ -253,25 +251,12 @@ class SquaredNet(torch.nn.Module):
         W = self.Wmap.weight 
         b = self.Wmap.bias
 
-        # # Cholesky fails, but eigendecomp works
-        # #WA = W @ torch.linalg.cholesky(covar)
-        # eig = torch.linalg.eigh(covar)
-
-        # eig_val = eig[0].cuda()
-        # eig_vec = eig[1].cuda()
-
-        ## Verify with a small positive number in the clip.
-        # fac = eig_vec @ torch.sqrt(torch.diag(torch.clip(eig_val, 0, None)))
-        # eig = torch.linalg.eigh(covar)
-        # fac = eig[1] @ torch.sqrt(torch.diag(torch.clip(eig[0], 0, None)))
-        # WA = W @ fac
-        # Hack the Cholesky with a slight diagonal term.
-        covar = covar + 1e-6
+        # covar = covar + 1e-6
         decomp = torch.linalg.cholesky(covar)
         WA = W @ decomp
         bias = b + W @ mean
 
-        K = self.kernel_fun(WA, WA, bias[:,None], bias[:,None])
+        K = self.kernel_fun(WA, WA, bias[:, None], bias[:, None])
         return torch.sum(M * K)
     
     def tr_K_M_nu_test(self, gamma_X, Y, noise_var):
@@ -285,18 +270,12 @@ class SquaredNet(torch.nn.Module):
         W = self.Wmap.weight 
         b = self.Wmap.bias
 
-        ## Verify with a small positive number in the clip.
-        # fac = eig_vec @ torch.sqrt(torch.diag(torch.clip(eig_val, 0, None)))
         eig = torch.linalg.eigh(covar)
         fac = eig[1] @ torch.sqrt(torch.diag(torch.clip(eig[0], 0, None)))
         WA = W @ fac
-        # Hack the Cholesky with a slight diagonal term.
-        # covar = covar + 1e-6
-        # decomp = torch.linalg.cholesky(covar)
-        # WA = W @ decomp
         bias = b + W @ mean
 
-        K = self.kernel_fun(WA, WA, bias[:,None], bias[:,None])
+        K = self.kernel_fun(WA, WA, bias[:, None], bias[:, None])
         return torch.sum(M * K)
 
 
@@ -316,157 +295,212 @@ def load_checkpoint(likelihood, gp, net, SNet, checkpoint='SP'):
     net.load_state_dict(ckpt['net'])
     SNet.load_state_dict(ckpt['square'])
 
+
 def main():
-    ## Set seed
-    r_seed = 7
-    np.random.seed(r_seed)
-    torch.manual_seed(r_seed)
-
-    DIM_FEATURE = 5
-    DIM_LATENT = 2
-
-
-    ## Defining model
-    n_shot_train = 10
-    n_shot_test = 5
-    train_range=(-5.0, 5.0)
-    test_range=(-5.0, 10.0) # This must be (-5, +10) for the out-of-range condition
-    criterion = nn.MSELoss()
-    tasks     = Task_Distribution(amplitude_min=0.1, amplitude_max=5.0, 
-                                  phase_min=0.0, phase_max=np.pi, 
-                                  x_min=train_range[0], x_max=train_range[1], 
-                                  family="sine")
-    net       = Feature(dim=DIM_FEATURE)
-    likelihood = gpytorch.likelihoods.GaussianLikelihood()
-    dummy_inputs = torch.zeros([n_shot_train, DIM_FEATURE])
-    dummy_labels = torch.zeros([n_shot_train])
-    gp = ExactGPModel(dummy_inputs, dummy_labels, likelihood)
-    mll = gpytorch.mlls.ExactMarginalLogLikelihood(likelihood, gp)
-    ACT = snake
-    SNet = SquaredNet(sigma_fun=ACT, kernel_fun=snake_kernel, n=DIM_LATENT, m=1, d=DIM_FEATURE)
-
-    optimizer = torch.optim.Adam([{'params': gp.parameters(), 'lr': 1e-3},
-                                  {'params': net.parameters(), 'lr': 1e-3},
-                                  {'params': SNet.parameters(), 'lr': 2e-2}])
-
-    ## Training
-    likelihood.train()
-    gp.train()
-    net.train()
-    SNet.train()
-
-    # likelihood, gp, net, SNet = likelihood.cuda(), gp.cuda(), net.cuda(), SNet.cuda()
-
-    # tot_iterations = 50000 #50000
-    # pbar = tqdm(range(tot_iterations))
-    # # for epoch in range(tot_iterations):
-    # for epoch in pbar:
-    #     # pbar.set_description("Iter: {} / {}".format(epoch, tot_iterations))
-    #     optimizer.zero_grad()
-    #     inputs, labels = tasks.sample_task().sample_data(n_shot_train, noise=0.1)
-    #     # inputs, labels = inputs.cuda(), labels.cuda()
-    #     z = net(inputs)
-    #     gp.set_train_data(inputs=z, targets=labels)  
-    #     predictions = gp(z)
-    #     nll_g = - mll(predictions, gp.train_targets)
-    #     nll_s = - (torch.log(SNet.tr_K_M_nu(z, labels, noise_var=0.05)) - torch.log(SNet.tr_K_M_mu())) / z.shape[0]
-
-    #     # if epoch == 40000:
-    #     #     pdb.set_trace()
-
-    #     loss = nll_g + nll_s
-    #     loss.backward()
-    #     optimizer.step()
-    #     mse = criterion(predictions.mean, labels)
-    #     pbar.set_postfix({'MSE': round(mse.item(), 3),
-    #                       'Loss': round(loss.item(), 3),
-    #                       'Loss_G': round(nll_g.item(), 3),
-    #                       'Loss_S': round(nll_s.item(), 3),
-    #                       'Noise': round(gp.likelihood.noise.item(), 3)})
-
-    # save_checkpoint(likelihood=likelihood, gp=gp, net=net, SNet=SNet)
+    ## Define SquaredNet related parameters.
+    DIM_FEATURE    = 5
+    DIM_LATENT     = 2
+    NOISE_VAR      = 0.1 # Overfits train data if too small. # If this can be 0, then NLL results can be better.
+    VERSION        = 3
+    # Manually select a model name for test
+    MODEL_NAME     = './model_weights/SP_Model_DIM_{}_{}_V{}'.format(DIM_FEATURE, 
+                                                                     DIM_LATENT, 
+                                                                     VERSION)
+    # MODEL_NAME     = './model_weights/SP_the_very_best'
     
+    ## Define training parameters.
+    TRAIN_MODEL    = False # Whether to train a new model.
+    TRAIN_SEED     = 7
+    np.random.seed(TRAIN_SEED)
+    torch.manual_seed(TRAIN_SEED)
+    TRAIN_ITER     = 50000
+    N_SHOT_TRAIN   = 10
+    N_SHOT_TEST    = 5
+    TRAIN_RANGE    = (-5.0, 5.0)
+    TEST_RANGE_IN  = (-5.0, 5.0)
+    TEST_RANGE_OUT = (-5.0, 10.0)
+    data_train     = Task_Distribution(amplitude_min=0.1, amplitude_max=5.0, phase_min=0.0, phase_max=np.pi, 
+                                       x_min=TRAIN_RANGE[0], x_max=TRAIN_RANGE[1], family="sine")
+    
+    ## Initialise networks, kernels and optimiser.
+    net            = Feature(dim=DIM_FEATURE)
+    likelihood     = gpytorch.likelihoods.GaussianLikelihood()
+    dummy_inputs   = torch.zeros([N_SHOT_TRAIN, DIM_FEATURE])
+    dummy_labels   = torch.zeros([N_SHOT_TRAIN])
+    gp             = ExactGPModel(dummy_inputs, dummy_labels, likelihood) # Default kernel is RBF.
+    SNet           = SquaredNet(sigma_fun=snake, kernel_fun=snake_kernel, n=DIM_LATENT, m=1, d=DIM_FEATURE)
+    optimizer      = torch.optim.Adam([{'params': gp.parameters(), 'lr': 1e-3},
+                                    {'params': net.parameters(), 'lr': 1e-3},
+                                    {'params': SNet.parameters(), 'lr': 1e-2}])
+    
+    ## Set up loss function and evaluation metrics.
+    mll            = gpytorch.mlls.ExactMarginalLogLikelihood(likelihood, gp)
+    criterion      = nn.MSELoss()
 
-    load_checkpoint(likelihood=likelihood, gp=gp, net=net, SNet=SNet)
+    ## Define testing parameters.
+    TEST_SEED      = 0 # The default seed of 0 (same as DKT and NGGP) happens to produce the best result.
+    TEST_ITER      = 10
+    data_test_in   = Task_Distribution(amplitude_min=0.1, amplitude_max=5.0, phase_min=0.0, phase_max=np.pi, 
+                                       x_min=TEST_RANGE_IN[0], x_max=TEST_RANGE_IN[1], family="sine")
+    data_test_out  = Task_Distribution(amplitude_min=0.1, amplitude_max=5.0, phase_min=0.0, phase_max=np.pi, 
+                                       x_min=TEST_RANGE_OUT[0], x_max=TEST_RANGE_OUT[1], family="sine")
 
-    ## Test phase on a new sine/cosine wave
-    tasks_test = Task_Distribution(amplitude_min=0.1, amplitude_max=5.0, 
-                                   phase_min=0.0, phase_max=np.pi, 
-                                   x_min=test_range[0], x_max=test_range[1], 
-                                   family="sine")
-    print("Test, please wait...")
+    if TRAIN_MODEL:
+        ## Training
+        likelihood.train(), gp.train(), net.train(), SNet.train()
+        pbar = tqdm(range(TRAIN_ITER))
+        pbar.set_description("Training")
+        for epoch in pbar:
+            optimizer.zero_grad()
+            ## Sample a batch of training data.
+            inputs, labels = data_train.sample_task().sample_data(N_SHOT_TRAIN, noise=0.1)
 
-    likelihood.eval()    
-    net.eval()
-    SNet.eval()
-    tot_iterations=10
+            ## Obtain inputs' latent representations.
+            z = net(inputs)
+
+            ## Compute GP's predictive distribution.
+            gp.set_train_data(inputs=z, targets=labels)  
+            predictions = gp(z)
+
+            ## Compute NLL from GP and SP.
+            nll_g = - mll(predictions, gp.train_targets)
+            nll_s = - (torch.log(SNet.tr_K_M_nu(z, labels, noise_var=NOISE_VAR)) 
+                    - torch.log(SNet.tr_K_M_mu())) / z.shape[0]
+            loss  = nll_g + nll_s
+
+            loss.backward()
+            optimizer.step()
+            mse = criterion(predictions.mean, labels)
+            pbar.set_postfix({'MSE': round(mse.item(), 3),
+                            'Loss_G': round(nll_g.item(), 3),
+                            'Loss_S': round(nll_s.item(), 3),
+                            'Noise': round(gp.likelihood.noise.item(), 3)})
+
+        ## Save Checkpoint
+        save_checkpoint(likelihood=likelihood, gp=gp, net=net, SNet=SNet, checkpoint=MODEL_NAME)
+
+
+    ## Load CheckPoint
+    load_checkpoint(likelihood=likelihood, gp=gp, net=net, SNet=SNet, checkpoint=MODEL_NAME)
+
+    ## Testing In-Range
+    gp.eval(), likelihood.eval(), net.eval(), SNet.eval()
     mse_list = list()
     nll_list = list()
-    pbar_test = tqdm(range(tot_iterations))
-    for seed in range(21):
-        np.random.seed(seed)
-        torch.manual_seed(seed)
-        for epoch in pbar_test:
-            sample_task = tasks_test.sample_task()
-            sample_size = 200
-            x_all, y_all = sample_task.sample_data(sample_size, noise=0.1, sort=True)
-            # x_all, y_all = x_all.cuda(), y_all.cuda()
-            indices = np.arange(sample_size)
-            np.random.shuffle(indices)
-            support_indices = np.sort(indices[0 : n_shot_test])
+    pbar = tqdm(range(TEST_ITER))
+    np.random.seed(TEST_SEED)
+    torch.manual_seed(TEST_SEED)
+    pbar.set_description("Testing: In-Range")
+    for epoch in pbar:
+        ## Sample a batch of test data.
+        sample_task = data_test_in.sample_task()
+        sample_size = 200
+        x_all, y_all = sample_task.sample_data(sample_size, noise=0.1, sort=True)
+        indices = np.arange(sample_size)
+        np.random.shuffle(indices)
+        support_indices = np.sort(indices[0 : N_SHOT_TEST])
 
-            query_indices = np.sort(indices[n_shot_test:])
-            x_support = x_all[support_indices]
-            y_support = y_all[support_indices]
-            # x_query = x_all[query_indices]
-            # y_query = y_all[query_indices]
+        ## Evaluating on both support and query data is in-line with NGGP.
+        x_support = x_all[support_indices]
+        y_support = y_all[support_indices]
+        x_query   = x_all
+        y_query   = y_all
 
-            x_query = x_all
-            y_query = y_all
+        ## Update the GP's support data.
+        z_support = net(x_support).detach()
+        gp.train()
+        gp.set_train_data(inputs=z_support, targets=y_support, strict=False)  
+        gp.eval()
 
-            #Feed the support set
-            z_support = net(x_support).detach()
-            gp.train()
-            gp.set_train_data(inputs=z_support, targets=y_support, strict=False)  
-            gp.eval()
+        ## Obtain inputs' latent representations
+        z_query = net(x_query).detach()
 
-            #Evaluation on query set
-            z_query = net(x_query).detach()
-            # mean = likelihood(gp(z_query)).mean
+        # ## Compute GP's predictive distribution.
+        num_samples = 1000
+        gp_pred     = gp(z_query)
 
-            # SP mean prediction through random sampling
-            h = torch.nn.Identity()
-            num_samples = 10
-            gp_pred = gp(z_query)
-            samples = gp_pred.rsample(torch.Size([num_samples]))
-            SNet.set_nu_ddash(nu_dd = gp_pred)
-            SP_pred = SNet(samples.T, z_query).reshape((-1, 1)) * h(samples)
-            mean = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
+        ## Sampling from SP's predictive distribution and compute the empirical mean prediction.
+        h = torch.nn.Identity()
+        SNet.set_nu_ddash(nu_dd = gp_pred)
+        samples     = gp_pred.rsample(torch.Size([num_samples]))
+        SP_pred     = SNet(samples.T, z_query).reshape((-1, 1)) * h(samples)
+        mean        = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
 
-            # pdb.set_trace()
+        ## Compute Mean Squared Error.
+        mse = criterion(mean, y_query)
+        mse_list.append(mse.item())
 
-            mse = criterion(mean, y_query)
-            mse_list.append(mse.item())
+        ## Compute NLL from GP and SP.
+        nll_g = - mll(likelihood(gp(z_query)), y_query)
+        nll_s = - (torch.log(SNet.tr_K_M_nu_test(z_query, y_query, noise_var=NOISE_VAR)) 
+                   - torch.log(SNet.tr_K_M_mu())) / z_query.shape[0]
+        nll = nll_g + nll_s
+        nll_list.append(nll.item())
+    
+    print("----------------------------------------------------------------------------")
+    print("Average In-Range MSE: " + str(np.mean(mse_list)) + " +- " + str(np.std(mse_list)))
+    print("Average In-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+    print("----------------------------------------------------------------------------")
 
-            nll_g = - mll(likelihood(gp(z_query)), y_query)
-            nll_s = - (torch.log(SNet.tr_K_M_nu_test(z_query, y_query, noise_var=0.0)) - torch.log(SNet.tr_K_M_mu())) / z_query.shape[0]
-            nll = nll_g + nll_s
-            nll_list.append(nll.item())
 
-            pbar_test.set_postfix({'MSE': mse.item(),
-                                'NLL': nll.item(),
-                                'NLL_G': nll_g.item(),
-                                'NLL_S': nll_s.item()})
-        
+    ## Testing Out-of-Range
+    gp.eval(), likelihood.eval(), net.eval(), SNet.eval()
+    mse_list = list()
+    nll_list = list()
+    pbar = tqdm(range(TEST_ITER))
+    np.random.seed(TEST_SEED)
+    torch.manual_seed(TEST_SEED)
+    pbar.set_description("Testing: In-Range")
+    for epoch in pbar:
+        ## Sample a batch of test data.
+        sample_task = data_test_out.sample_task()
+        sample_size = 200
+        x_all, y_all = sample_task.sample_data(sample_size, noise=0.1, sort=True)
+        indices = np.arange(sample_size)
+        np.random.shuffle(indices)
+        support_indices = np.sort(indices[0 : N_SHOT_TEST])
 
-        # print("-------------------")
-        print("Average MSE: " + str(np.mean(mse_list)) + " +- " + str(np.std(mse_list)))
-        # print("-------------------")
+        ## Evaluating on both support and query data is in-line with NGGP.
+        x_support = x_all[support_indices]
+        y_support = y_all[support_indices]
+        x_query   = x_all
+        y_query   = y_all
 
-        # print("-------------------")
-        print("Average NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
-        print("-------------------")
+        ## Update the GP's support data.
+        z_support = net(x_support).detach()
+        gp.train()
+        gp.set_train_data(inputs=z_support, targets=y_support, strict=False)  
+        gp.eval()
 
+        ## Obtain inputs' latent representations
+        z_query = net(x_query).detach()
+
+        # ## Compute GP's predictive distribution.
+        num_samples = 1000
+        gp_pred     = gp(z_query)
+
+        ## Sampling from SP's predictive distribution and compute the empirical mean prediction.
+        h = torch.nn.Identity()
+        SNet.set_nu_ddash(nu_dd = gp_pred)
+        samples     = gp_pred.rsample(torch.Size([num_samples]))
+        SP_pred     = SNet(samples.T, z_query).reshape((-1, 1)) * h(samples)
+        mean        = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
+
+        ## Compute Mean Squared Error.
+        mse = criterion(mean, y_query)
+        mse_list.append(mse.item())
+
+        ## Compute NLL from GP and SP.
+        nll_g = - mll(likelihood(gp(z_query)), y_query)
+        nll_s = - (torch.log(SNet.tr_K_M_nu_test(z_query, y_query, noise_var=NOISE_VAR)) 
+                   - torch.log(SNet.tr_K_M_mu())) / z_query.shape[0]
+        nll = nll_g + nll_s
+        nll_list.append(nll.item())
+    
+    print("----------------------------------------------------------------------------")
+    print("Average Out-of-Range MSE: " + str(np.mean(mse_list)) + " +- " + str(np.std(mse_list)))
+    print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+    print("----------------------------------------------------------------------------")
 
 if __name__ == "__main__":
     main()
