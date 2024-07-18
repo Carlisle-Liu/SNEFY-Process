@@ -1,0 +1,24 @@
+import torch
+import pdb
+
+from model.SNEFY_Process import ExactSPModel
+from io_utils import parse_args
+
+
+if __name__ == '__main__':
+    config = parse_args()
+    print(config)
+
+    SP = ExactSPModel(config)
+    optimizer = torch.optim.Adam([{'params': SP.Base_GP_Model.parameters(), 'lr': 1e-3},
+                                  {'params': SP.Backbone.parameters(), 'lr': 1e-3},
+                                  {'params': SP.SquareNet.parameters(), 'lr': 1e-2}])
+
+    SP.train(optimiser = optimizer, config = config)
+    
+    SP.eval(config = config)
+    config.in_range = False
+    SP.eval(config = config)
+
+
+
