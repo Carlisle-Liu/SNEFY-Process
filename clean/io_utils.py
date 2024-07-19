@@ -17,6 +17,7 @@ def parse_args():
 
     # Backbone Params
     parser.add_argument("--MLP_out_dim", type = int, default = 5)
+    parser.add_argument("--final_layer", type = str, default = 'linear')
 
     # Dataset Params
     parser.add_argument("--train_batch_size", type = int, default = 10)
@@ -29,5 +30,8 @@ def parse_args():
 
     # Model General Params
     parser.add_argument("--save_dir", type = str, default = "./SP_weight")
+
+    # Debug plotting output
+    parser.add_argument("--plot_train", type = bool, default=False)
 
     return parser.parse_args()
