@@ -10,6 +10,8 @@ from model.Backbone import MLP
 from model.SquareNet import SquareNet
 from data.Dataloader import Sine_Dataset
 
+import matplotlib.pyplot as plt
+
 class ExactSPModel(torch.nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -38,7 +40,7 @@ class ExactSPModel(torch.nn.Module):
             raise TypeError("{} mode is not supported in SNEFY Process.".format(mode))
         self.SquareNet.mode = mode
 
-    def mean_prediction(self, GP_pred, feature, num_samples = 1000):
+    def mean_prediction(self, GP_pred, feature, num_samples = 10000):
         h = torch.nn.Identity()
         self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
         samples = GP_pred.rsample(torch.Size([num_samples]))
@@ -52,7 +54,8 @@ class ExactSPModel(torch.nn.Module):
 
         self.set_mode('train')
         sines = Sine_Dataset()
-
+        
+        nll_list = list()
         criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
@@ -66,14 +69,15 @@ class ExactSPModel(torch.nn.Module):
             ## Obtain inputs' latent representations.
             z = self.Backbone(inputs)
 
-            ## Compute GP's predictive distribution.
+            ## Compute GP's posterior predictive distribution.
             self.Base_GP_Model.set_train_data(inputs=z, targets=labels)  
             GP_pred = self.Base_GP_Model(z)
 
             ## Compute NLL from GP and SP.
             nll_g = - mll(GP_pred, self.Base_GP_Model.train_targets)
-            nll_s = - (torch.log(self.SquareNet.tr_K_M_nu(z, labels, noise_var = self.SquareNet.noise_var)) 
-                       - torch.log(self.SquareNet.tr_K_M_mu())) / z.shape[0]
+            nll_s = - (torch.log(self.SquareNet.tr_K_M_nu(
+                z, labels, noise_var = self.SquareNet.noise_var)) - \
+                        torch.log(self.SquareNet.tr_K_M_mu())) / z.shape[0]
             loss  = nll_g + nll_s
 
             loss.backward()
@@ -81,6 +85,13 @@ class ExactSPModel(torch.nn.Module):
             pbar.set_postfix({'NLL_G': round(nll_g.item(), 3),
                               'NLL_S': round(nll_s.item(), 3),
                               'Noise': round(self.Base_GP_Model.likelihood.noise.item(), 4)})
+
+            if config.plot_train:
+                nll_list.append(loss.item())
+                if (epoch % 1000) == 0:
+                    plt.plot(nll_list)
+                    plt.savefig('nll_' + str(epoch).zfill(4) + '.png')
+                    plt.close()
             
     def eval(self, config):
         np.random.seed(0)
@@ -117,7 +128,7 @@ class ExactSPModel(torch.nn.Module):
             ## Obtain inputs' latent representations
             z_query = self.Backbone(x_query).detach()
 
-            # ## Compute GP's predictive distribution.
+            # ## Compute GP's posterior predictive distribution.
             GP_pred = self.Base_GP_Model(z_query)
 
             ## Sampling from SP's predictive distribution and compute the empirical mean prediction.
@@ -133,6 +144,7 @@ class ExactSPModel(torch.nn.Module):
                        - torch.log(self.SquareNet.tr_K_M_mu())) / z_query.shape[0]
             nll = nll_g + nll_s
             nll_list.append(nll.item())
+
         
         if config.in_range:
             print("----------------------------------------------------------------------------")
@@ -144,6 +156,7 @@ class ExactSPModel(torch.nn.Module):
             print("Average Out-of-Range MSE: " + str(np.mean(mse_list)) + " +- " + str(np.std(mse_list)))
             print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
             print("----------------------------------------------------------------------------")
+
 
 
     def save_checkpoint(self):

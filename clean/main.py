@@ -12,7 +12,7 @@ if __name__ == '__main__':
     SP = ExactSPModel(config)
     optimizer = torch.optim.Adam([{'params': SP.Base_GP_Model.parameters(), 'lr': 1e-3},
                                   {'params': SP.Backbone.parameters(), 'lr': 1e-3},
-                                  {'params': SP.SquareNet.parameters(), 'lr': 1e-2}])
+                                  {'params': SP.SquareNet.parameters(), 'lr': 1e-3}])
 
     SP.train(optimiser = optimizer, config = config)
     
