@@ -16,7 +16,7 @@ class SquareNet(torch.nn.Module):
         #self.kernel_fun = snake_kernel
         self.Vmap = torch.nn.Linear(config.SN_dim_latent, config.SN_dim_out, bias=False)
         torch.nn.init.normal_(self.Vmap.weight, 0, np.sqrt(1.0 / config.SN_dim_latent))
-        self.Wmap = torch.nn.Linear(config.SN_dim_in, config.SN_dim_latent, bias=True)
+        self.Wmap = torch.nn.Linear(config.data_dim, config.SN_dim_latent, bias=True)
         torch.nn.init.normal_(self.Wmap.weight, 0, 1.)
         self.Wmap.bias = torch.nn.Parameter(torch.ones_like(self.Wmap.bias))
         self.noise_var = torch.tensor(config.Noise_Var)
@@ -115,6 +115,21 @@ class SquareNet(torch.nn.Module):
 
         K = self.kernel_fun(WA, WA, bias[:, None], bias[:, None])
         return torch.sum(M * K)
+
+    def compute_NLL(self, feature, label):
+        n = feature.shape[0]
+        # Introduce a small noise variance for numerical stability during training.
+        if self.mode == 'train':
+            numer = self.tr_K_M_nu(gamma_X = feature, 
+                                   Y = label, 
+                                   noise_var = self.noise_var)
+        elif self.mode == 'eval':
+            numer = self.tr_K_M_nu(gamma_X = feature, 
+                                   Y = label, 
+                                   noise_var = torch.tensor(0.0))
+        denom = self.tr_K_M_mu()
+        NLL = - (torch.log(numer) - torch.log(denom)) / n
+        return NLL
     
 
 

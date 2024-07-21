@@ -1,16 +1,19 @@
 import numpy as np
 import torch
 import gpytorch
+import os
+import pdb
 
+# from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
+import matplotlib.pyplot as plt
 
-# from kernel import snake_kernel, snake
 from model.Gaussian_Process import Exact_GP_Model
 from model.Backbone import MLP
 from model.SquareNet import SquareNet
-from data.Dataloader import Sine_Dataset
+from data.Sines import sines_data_loader
+from utility.utility import setup_seed
 
-import matplotlib.pyplot as plt
 
 class ExactSPModel(torch.nn.Module):
     def __init__(self, config):
@@ -19,6 +22,7 @@ class ExactSPModel(torch.nn.Module):
         self.SquareNet = SquareNet(self.config)
         self.Init_GP_Model(self.config)
         self.Backbone = MLP(self.config) # Backbone and feature extractor are equivalent.
+        self.init_ckpt_dir()
 
     def Init_GP_Model(self, config):
         self.base_likelihood = gpytorch.likelihoods.GaussianLikelihood()
@@ -40,6 +44,17 @@ class ExactSPModel(torch.nn.Module):
             raise TypeError("{} mode is not supported in SNEFY Process.".format(mode))
         self.SquareNet.mode = mode
 
+    def init_ckpt_dir(self):
+        ckpt_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
+        while os.path.exists(ckpt_dir) and self.config.mode == 'train':
+            decision = str(input("Checkpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
+            if decision == 'OW':
+                break
+            else:
+                ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
+        self.ckpt_dir = ckpt_dir
+            
+
     def mean_prediction(self, GP_pred, feature, num_samples = 10000):
         h = torch.nn.Identity()
         self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
@@ -49,14 +64,12 @@ class ExactSPModel(torch.nn.Module):
         return mean
 
     def train(self, optimiser, config):
-        np.random.seed(7)
-        torch.manual_seed(7)
-
+        setup_seed(config.train_seed)
         self.set_mode('train')
-        sines = Sine_Dataset()
+        # sines = Sine_Dataset()
+        sines = sines_data_loader(config = config)
         
         nll_list = list()
-        criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
         pbar = tqdm(range(config.iter_train))
@@ -64,7 +77,7 @@ class ExactSPModel(torch.nn.Module):
         for epoch in pbar:
             optimiser.zero_grad()
             ## Sample a batch of training data.
-            inputs, labels = sines.sample_data(size = config.train_batch_size, noise = 0.1)
+            inputs, labels = sines.sample_data()
 
             ## Obtain inputs' latent representations.
             z = self.Backbone(inputs)
@@ -75,16 +88,14 @@ class ExactSPModel(torch.nn.Module):
 
             ## Compute NLL from GP and SP.
             nll_g = - mll(GP_pred, self.Base_GP_Model.train_targets)
-            nll_s = - (torch.log(self.SquareNet.tr_K_M_nu(
-                z, labels, noise_var = self.SquareNet.noise_var)) - \
-                        torch.log(self.SquareNet.tr_K_M_mu())) / z.shape[0]
+            nll_s = self.SquareNet.compute_NLL(feature = z, label = labels)
             loss  = nll_g + nll_s
 
             loss.backward()
             optimiser.step()
             pbar.set_postfix({'NLL_G': round(nll_g.item(), 3),
                               'NLL_S': round(nll_s.item(), 3),
-                              'Noise': round(self.Base_GP_Model.likelihood.noise.item(), 4)})
+                              'Noise': round(self.Base_GP_Model.likelihood.noise.item(), 3)})
 
             if config.plot_train:
                 nll_list.append(loss.item())
@@ -92,12 +103,15 @@ class ExactSPModel(torch.nn.Module):
                     plt.plot(nll_list)
                     plt.savefig('nll_' + str(epoch).zfill(4) + '.png')
                     plt.close()
+
+        self.save_checkpoint()
             
     def eval(self, config):
-        np.random.seed(0)
-        torch.manual_seed(0)
+        setup_seed(config.test_seed)
+        self.load_checkpoint()
         self.set_mode('eval')
-        sines = Sine_Dataset(in_range = config.in_range)
+        # sines = Sine_Dataset(in_range = config.in_range)
+        sines = sines_data_loader(config = config)
 
         criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
@@ -107,17 +121,7 @@ class ExactSPModel(torch.nn.Module):
         pbar = tqdm(range(config.iter_test))
         pbar.set_description("Testing: In-Range")
         for epoch in pbar:
-            ## Sample a batch of test data.
-            x_all, y_all = sines.sample_data(size = config.test_batch_size, noise = 0.1, sort = True)
-            indices = np.arange(config.test_batch_size)
-            np.random.shuffle(indices)
-            support_indices = np.sort(indices[0 : config.support_size])
-
-            ## Evaluating on both support and query data is in-line with NGGP.
-            x_support = x_all[support_indices]
-            y_support = y_all[support_indices]
-            x_query   = x_all
-            y_query   = y_all
+            x_support, y_support, x_query, y_query = sines.sample_data()
 
             ## Update the GP's support data.
             z_support = self.Backbone(x_support).detach()
@@ -140,8 +144,7 @@ class ExactSPModel(torch.nn.Module):
 
             ## Compute NLL from GP and SP.
             nll_g = - mll(self.Base_GP_Model(z_query), y_query)
-            nll_s = - (torch.log(self.SquareNet.tr_K_M_nu(z_query, y_query, noise_var = torch.tensor(0.0))) 
-                       - torch.log(self.SquareNet.tr_K_M_mu())) / z_query.shape[0]
+            nll_s = self.SquareNet.compute_NLL(feature = z_query, label = y_query)
             nll = nll_g + nll_s
             nll_list.append(nll.item())
 
@@ -160,16 +163,20 @@ class ExactSPModel(torch.nn.Module):
 
 
     def save_checkpoint(self):
-        checkpoint            = self.config.save_dir
         gp_state_dict         = self.Base_GP_Model.state_dict()
         likelihood_state_dict = self.base_likelihood.state_dict()
         nn_state_dict         = self.Backbone.state_dict()
         square_dict           = self.SquareNet.state_dict()
-        torch.save({'gp': gp_state_dict, 'likelihood': likelihood_state_dict, 
-                    'net': nn_state_dict, 'square': square_dict}, checkpoint)
+
+        torch.save({'gp': gp_state_dict, 
+                    'likelihood': likelihood_state_dict, 
+                    'net': nn_state_dict, 
+                    'square': square_dict}, 
+                    f = self.ckpt_dir)
         
     def load_checkpoint(self):
-        ckpt = torch.load(self.config.save_dir)
+        ckpt = torch.load(self.ckpt_dir)
+
         self.Base_GP_Model.load_state_dict(ckpt['gp'])
         self.base_likelihood.load_state_dict(ckpt['likelihood'])
         self.Backbone.load_state_dict(ckpt['net'])

@@ -6,8 +6,8 @@ class Exact_GP_Model(gpytorch.models.ExactGP):
         super(Exact_GP_Model, self).__init__(train_x, train_y, likelihood)
         self.mean_module = gpytorch.means.ConstantMean()
         if config.Base_GP_Kernel == 'spectral':
-            self.covar_module = gpytorch.kernels.SpectralMixtureKernel(num_mixtures = config.spectral_kernel_mixture_num, 
-                                                                       ard_num_dims = config.SN_dim_in)
+            self.covar_module = gpytorch.kernels.SpectralMixtureKernel(num_mixtures = config.num_mixture, 
+                                                                       ard_num_dims = config.data_dim)
         elif config.Base_GP_Kernel == 'linear':
             self.covar_module = gpytorch.kernels.LinearKernel()
         elif config.Base_GP_Kernel == 'RBF':

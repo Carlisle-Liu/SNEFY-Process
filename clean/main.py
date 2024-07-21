@@ -15,7 +15,7 @@ if __name__ == '__main__':
                                   {'params': SP.SquareNet.parameters(), 'lr': 1e-3}])
 
     SP.train(optimiser = optimizer, config = config)
-    
+    config.mode = 'eval'
     SP.eval(config = config)
     config.in_range = False
     SP.eval(config = config)
