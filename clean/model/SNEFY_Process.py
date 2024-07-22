@@ -55,8 +55,9 @@ class ExactSPModel(torch.nn.Module):
         self.ckpt_dir = ckpt_dir
             
 
-    def mean_prediction(self, GP_pred, feature, num_samples = 10000):
-        h = torch.nn.Identity()
+    def mean_prediction(self, GP_pred, feature, num_samples = 10000, h=None):
+        if h is None:
+            h = torch.nn.Identity()
         self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
         samples = GP_pred.rsample(torch.Size([num_samples]))
         SP_pred = self.SquareNet(samples.T, feature).reshape((-1, 1)) * h(samples)
