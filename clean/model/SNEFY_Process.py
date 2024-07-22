@@ -12,7 +12,7 @@ from model.Gaussian_Process import Exact_GP_Model
 from model.Backbone import MLP
 from model.SquareNet import SquareNet
 from data.Sines import sines_data_loader
-from utility.utility import setup_seed
+from utility.utility import setup_seed, squared_error
 
 
 class ExactSPModel(torch.nn.Module):
@@ -54,13 +54,19 @@ class ExactSPModel(torch.nn.Module):
                 ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
         self.ckpt_dir = ckpt_dir
             
-
-    def mean_prediction(self, GP_pred, feature, num_samples = 10000, h=None):
-        if h is None:
-            h = torch.nn.Identity()
+    def mean_prediction(self, GP_pred, feature, num_samples = 10000, h=None,
+            hargs = []):
         self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
         samples = GP_pred.rsample(torch.Size([num_samples]))
-        SP_pred = self.SquareNet(samples.T, feature).reshape((-1, 1)) * h(samples)
+
+        if h is None:
+            #h = torch.nn.Identity()
+            h_eval = samples
+        else:
+            h_eval = h(samples, hargs)
+
+        SP_pred = self.SquareNet(samples.T, feature).reshape((-1, 1))*\
+            h_eval
         mean = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
         return mean
 
@@ -117,7 +123,8 @@ class ExactSPModel(torch.nn.Module):
         criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
-        mse_list = list()
+        mse1_list = list()
+        mse2_list = list()
         nll_list = list()
         pbar = tqdm(range(config.iter_test))
         pbar.set_description("Testing: In-Range")
@@ -140,8 +147,13 @@ class ExactSPModel(torch.nn.Module):
             SP_pred = self.mean_prediction(GP_pred = GP_pred, feature = z_query)
 
             ## Compute Mean Squared Error.
-            mse = criterion(SP_pred, y_query)
-            mse_list.append(mse.item())
+            mse2 = criterion(SP_pred, y_query)
+            mse2_list.append(mse2.item())
+
+            mse1 = torch.mean(
+                    self.mean_prediction(GP_pred = GP_pred, feature = z_query,
+                    h=squared_error, hargs=y_query))
+            mse1_list.append(mse1.item())
 
             ## Compute NLL from GP and SP.
             nll_g = - mll(self.Base_GP_Model(z_query), y_query)
@@ -152,12 +164,14 @@ class ExactSPModel(torch.nn.Module):
         
         if config.in_range:
             print("----------------------------------------------------------------------------")
-            print("Average In-Range MSE: " + str(np.mean(mse_list)) + " +- " + str(np.std(mse_list)))
+            print("Average In-Range MSE1: " + str(np.mean(mse1_list)) + " +- " + str(np.std(mse1_list)))
+            print("Average In-Range MSE2: " + str(np.mean(mse2_list)) + " +- " + str(np.std(mse2_list)))
             print("Average In-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
             print("----------------------------------------------------------------------------")
         else:
             print("----------------------------------------------------------------------------")
-            print("Average Out-of-Range MSE: " + str(np.mean(mse_list)) + " +- " + str(np.std(mse_list)))
+            print("Average Out-of-Range MSE1: " + str(np.mean(mse1_list)) + " +- " + str(np.std(mse1_list)))
+            print("Average Out-of-Range MSE2: " + str(np.mean(mse2_list)) + " +- " + str(np.std(mse2_list)))
             print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
             print("----------------------------------------------------------------------------")
 
