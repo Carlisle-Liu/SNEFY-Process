@@ -14,8 +14,11 @@ if __name__ == '__main__':
                                   {'params': SP.Backbone.parameters(), 'lr': 1e-3},
                                   {'params': SP.SquareNet.parameters(), 'lr': 1e-3}])
 
-    SP.train(optimiser = optimizer, config = config)
+    if config.model_train == True:
+        SP.train(optimiser = optimizer, config = config)
+
     config.mode = 'eval'
+    config.in_range = True
     SP.eval(config = config)
     config.in_range = False
     SP.eval(config = config)

@@ -5,17 +5,15 @@ import numpy as np
 
 def setup_seed(seed):
     torch.manual_seed(seed)
-    # random.seed(seed)
+    random.seed(seed)
     np.random.seed(seed)
 
 def squared_error(f, y):
     """
     Return the 
 
-    f is num_samples samples of the prediction, which is an M dimensional
-        vector.
-    y is the target regression label, which is an M dimensional
-        vector.
+    f is num_samples samples of the prediction, which is an M dimensional vector.
+    y is the target regression label, which is an M dimensional vector.
 
     Inputs:
         f - (num_samples, M)
