@@ -31,6 +31,7 @@ class MLP(nn.Module):
         elif config.final_layer == 'spectral_mixture':
             lin = nn.Linear(config.data_dim, config.data_dim)
             cos = ScaledCos(config.data_dim)
+            # exp = ScaledExp(config.data_dim)
             last_layer = nn.Sequential(lin, cos)
         return last_layer
         

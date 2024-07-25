@@ -52,8 +52,8 @@ class ExactSPModel(torch.nn.Module):
         if not os.path.exists(dataset_subdir):
             os.makedirs(dataset_subdir)
 
-        while os.path.exists(ckpt_dir) and self.config.mode == 'train':
-            decision = str(input("Checkpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
+        while os.path.exists(ckpt_dir) and self.config.train_model:
+            decision = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
             if decision == 'OW':
                 break
             else:
@@ -127,7 +127,6 @@ class ExactSPModel(torch.nn.Module):
         setup_seed(config.test_seed)
         self.load_checkpoint()
         self.set_mode('eval')
-        # sines = sines_data_loader(config = config)
         D_Loader = Data_Iterator(config = config)
 
         criterion = torch.nn.MSELoss()
@@ -138,7 +137,10 @@ class ExactSPModel(torch.nn.Module):
         mse_list_2 = list()
         nll_list = list()
         pbar = tqdm(range(config.iter_test))
-        pbar.set_description("Testing: In-Range")
+        if config.in_range:
+            pbar.set_description("Testing: In-Range")
+        else:
+            pbar.set_description("Testing: Out-of-Range")
         for epoch in pbar:
             x_support, y_support, x_query, y_query = D_Loader.sample_data()
 
@@ -153,9 +155,6 @@ class ExactSPModel(torch.nn.Module):
 
             # ## Compute GP's posterior predictive distribution.
             GP_pred = self.Base_GP_Model(z_query)
-
-            # ## Sampling from SP's predictive distribution and compute the empirical mean prediction.
-            # SP_pred = self.mean_prediction(GP_pred = GP_pred, feature = z_query)
 
             ## Compute Mean Squared Error.
             mse_list_2.append(criterion(self.mean_prediction(GP_pred = GP_pred, 

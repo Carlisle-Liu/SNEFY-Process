@@ -1,5 +1,6 @@
 from data.NDX100 import nasdaq_data_loader
 from data.Sines import sines_data_loader
+from data.EEG import EEG_data_loader
 
 
 class Data_Iterator():
@@ -11,6 +12,9 @@ class Data_Iterator():
             self.iterator = nasdaq_data_loader(config = config)
         elif config.dataset_name == 'sines':
             self.iterator = sines_data_loader(config = config)
+        elif config.dataset_name == 'EEG':
+            self.iterator = EEG_data_loader(config = config)
+        
         
     def sample_data(self):
         return self.iterator.sample_data()
