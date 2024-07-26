@@ -13,7 +13,8 @@ from model.Backbone import MLP
 from model.SquareNet import SquareNet
 from data.Sines import sines_data_loader
 from data.Dataloader import Data_Iterator
-from utility.utility import setup_seed, squared_error
+from utility.utility import setup_seed, squared_error, gaussian_log_likelihood
+from model.kernel import snake, snake_kernel
 
 
 class ExactSPModel(torch.nn.Module):
@@ -60,14 +61,6 @@ class ExactSPModel(torch.nn.Module):
                 ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
         self.ckpt_dir = ckpt_dir
 
-    # def mean_prediction(self, GP_pred, feature, num_samples = 10000):
-    #     h = torch.nn.Identity()
-    #     self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
-    #     samples = GP_pred.rsample(torch.Size([num_samples]))
-    #     SP_pred = self.SquareNet(samples.T, feature).reshape((-1, 1)) * h(samples)
-    #     mean = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
-    #     return mean
-    
     def mean_prediction(self, GP_pred, feature, num_samples = 10000, h = None, hargs = []):
         self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
         samples = GP_pred.rsample(torch.Size([num_samples]))
@@ -211,3 +204,349 @@ class ExactSPModel(torch.nn.Module):
         self.base_likelihood.load_state_dict(ckpt['likelihood'])
         self.Backbone.load_state_dict(ckpt['net'])
         self.SquareNet.load_state_dict(ckpt['square'])
+
+
+class VariationalSPModel(torch.nn.Module):
+    """
+    Variational model of the form 
+            f(x) = w.T @ gamma(x),
+    where w.T is a SNEFY random vector and gamma is a feature mapping.
+
+    The SNEFY distribution over w has fixed base measure and hidden layer,
+    and the parameter M is allowed to be learnt. We use generalised variational
+    inference to learn the parameter distribution. The predictive distribution
+    is SNEFY and available in closed-form.
+    """
+    def __init__(self, config, log_likelihood=None):
+        super().__init__()
+        assert config.SN_dim_latent >= config.SN_dim_out
+
+        self.config = config
+        self._init_ll(log_likelihood)
+        self.parameter_dist = SNEFYParameter(config)
+        self.Backbone = MLP(self.config) 
+        self.init_ckpt_dir()
+
+    def _init_ll(self, log_likelihood):
+        """
+        log_likelihood is the function log p(y | f(x)), where f(x) is a sample 
+        evaluation of the variational snefy process, and y is the observation.
+
+        y has N elements and f(x) has N elements. Return result has N elements
+        """
+        if log_likelihood is None:
+            # Default to Gaussian likelihood
+            self.ll = gaussian_log_likelihood
+
+    def mll(self, y, feature, num_samples=1000):
+        """
+        Marginal log likelihood, p(y|x), estimated via importance sampling.
+
+        feature is gamma(x)
+        """
+        def h(f, y):
+            return torch.exp(self.ll(f, y))
+
+        return torch.sum(torch.log(self.mean_prediction(feature, h=h,
+            hargs=y, num_samples=num_samples)))/y.shape[0]
+
+    def mean_prediction(self, feature, num_samples = 10000, h = None, hargs = []):
+        """
+        Estimate the expected value of h(w.T @ gamma(x)), where gamma(x) is
+        given as feature.
+        """
+        samples = torch.normal(0, 1, (num_samples, feature.shape[0],
+            feature.shape[1]))
+        squared_net = self.parameter_dist.squared_net(samples)
+
+        f = torch.sum(samples * feature, dim=2)
+        if h is None:
+            h_eval = f
+        else:
+            f = torch.sum(samples * feature, dim=2)
+            h_eval = h(f, hargs)
+
+        SP_pred = squared_net * h_eval
+        mean = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
+        return mean
+
+    def set_mode(self, mode):
+        if mode == 'train':
+            self.Backbone.train()
+            for param in self.parameter_dist.parameters():
+                param.requires_grad = True
+        elif mode == 'eval':
+            # NOTE: VARIATIONAL INFERENCE REQUIRES OPTIMISING M AT INFERENCE!
+            self.Backbone.eval() 
+            for param in self.parameter_dist.parameters():
+                param.requires_grad = True
+        else:
+            raise TypeError("{} mode is not supported in SNEFY Process.".format(mode))
+    
+    def variational_posterior(self, x_support, y_support, V0):
+        """
+        Compute the variational posterior predictive distribution.
+        This minimises the variational objective with respect to the
+        variational parameter distribution, and then pushes to the predictive
+        """
+        reg_scale = 0.01
+        # First reset the parameter to be the same as the prior
+
+        self.parameter_dist.readout.weight = torch.nn.Parameter(V0.detach())
+        M0 = (V0.T @ V0).detach()
+
+        for param in self.parameter_dist.parameters():
+            param = param.detach()
+            param.requires_grad = True
+        for param in self.Backbone.parameters():
+            param = param.detach()
+            param.requires_grad = False
+        
+        optimiser = torch.optim.Adam(self.parameter_dist.parameters())
+        
+        ## Compute gamma(x) for support 
+        z_support = self.Backbone(x_support).detach()
+            
+        for epoch in range(self.config.iter_varpost):
+            optimiser.zero_grad()
+            
+            fit = -self.mll(y_support, z_support) 
+            reg = self.parameter_dist.conf_squared_hellinger(M0)*reg_scale
+
+            loss = fit + reg
+            loss.backward()
+            optimiser.step()
+            #pbar.set_postfix({'NLL': round(loss.item(), 3)})
+
+    def init_ckpt_dir(self):
+        ckpt_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
+
+        dataset_subdir = os.path.join("./experiment", self.config.dataset_name)
+        if not os.path.exists(dataset_subdir):
+            os.makedirs(dataset_subdir)
+
+        while os.path.exists(ckpt_dir) and self.config.mode == 'train':
+            decision = str(input("Checkpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
+            if decision == 'OW':
+                break
+            else:
+                ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
+        self.ckpt_dir = ckpt_dir
+
+    def train(self, optimiser, config):
+        setup_seed(config.train_seed)
+        self.set_mode('train')
+        D_Loader = Data_Iterator(config = config)
+        
+        loss_list = list()
+
+        pbar = tqdm(range(config.iter_train))
+        pbar.set_description("Training")
+        for epoch in pbar:
+            optimiser.zero_grad()
+            ## Sample a batch of training data.
+            inputs, labels = D_Loader.sample_data()
+
+            ## Obtain inputs' latent representations.
+            z = self.Backbone(inputs)
+
+            ## Compute NLL
+            loss  = -self.mll(labels, z)
+            loss.backward()
+            optimiser.step()
+            pbar.set_postfix({'NLL': round(loss.item(), 3)})
+
+            if config.plot_train:
+                loss_list.append(loss.item())
+
+                if (epoch % 1000) == 0:
+                    plt.plot(loss_list)
+                    plt.savefig('loss_' + str(epoch).zfill(4) + '.png')
+                    plt.close()
+
+
+        self.save_checkpoint()
+            
+    def eval(self, config):
+        setup_seed(config.test_seed)
+        self.load_checkpoint()
+        self.set_mode('eval')
+        # sines = sines_data_loader(config = config)
+        D_Loader = Data_Iterator(config = config)
+
+        criterion = torch.nn.MSELoss()
+
+        mse_list_1 = list()
+        mse_list_2 = list()
+        nll_list = list()
+        pbar = tqdm(range(config.iter_test))
+        pbar.set_description("Testing: In-Range")
+
+        # Use the M previously optimised as the prior regularisation
+        V0 = self.parameter_dist.readout.weight.detach()
+
+        for epoch in pbar:
+            x_support, y_support, x_query, y_query = D_Loader.sample_data()
+
+            ## Obtain inputs' latent representations
+            z_query = self.Backbone(x_query).detach()
+
+            # Find the variational posterior
+            self.variational_posterior(x_support, y_support, V0)
+
+            ## Compute Mean Squared Error.
+            mse_list_1.append(torch.mean(self.mean_prediction(feature = z_query,
+                                                              h = squared_error, 
+                                                              hargs = y_query)).item())
+
+            mse_list_2.append(criterion(self.mean_prediction(feature = z_query), 
+                                                             y_query).item())
+
+            nll = - self.mll(y_query, z_query, num_samples=10000)
+            nll_list.append(nll.item())
+
+        
+        if config.in_range:
+            print("----------------------------------------------------------------------------")
+            print("Average In-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
+            print("Average In-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
+            print("Average In-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+            print("----------------------------------------------------------------------------")
+        else:
+            print("----------------------------------------------------------------------------")
+            print("Average Out-of-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
+            print("Average Out-of-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
+            print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+            print("----------------------------------------------------------------------------")
+
+
+    def save_checkpoint(self):
+        nn_state_dict         = self.Backbone.state_dict()
+        #TODO: also save params of self (M)
+
+        torch.save({'net': nn_state_dict}, f = self.ckpt_dir)
+        
+    def load_checkpoint(self):
+        ckpt = torch.load(self.ckpt_dir)
+
+        #TODO: also load params of self (M)
+        self.Backbone.load_state_dict(ckpt['net'])
+
+
+class SNEFYParameter(torch.nn.Module):
+    """
+    SNEFY parameter distribution for use in a variational model.
+
+    Assumptions:
+    - Squared net domain is R^d
+    - Squared net activation is snake
+    - Squared net base measure is Gaussian
+    - The hidden layer is randomly initialised and fixed.
+    - The readout layer is trainable.
+
+    """
+    def __init__(self, config):
+        super().__init__()
+        self.config = config
+        self._init_params(config)
+
+    def _init_params(self, config):
+        self.hidden = torch.nn.Linear(config.data_dim, config.SN_dim_latent,
+                bias=True)
+        self.hidden.weight = torch.nn.Parameter(self.hidden.weight*0.01)
+        self.readout = torch.nn.Linear(config.SN_dim_latent, config.SN_dim_out,
+                bias=False)
+        self.a = torch.nn.Parameter(torch.Tensor([0.5]))
+
+        self.hidden.requires_grad = False
+        self.a.requires_grad = False
+        # Since the hidden layer is fixed, we can just compute the kernel once
+        # and save it
+
+
+    def squared_net(self, omega):
+
+        self.K = self.kernel(self.hidden.weight, self.hidden.weight,
+                self.hidden.bias[:,None], self.hidden.bias[:,None])
+        return torch.norm(self.readout(self.act(self.hidden(omega))), p=2,
+                dim=-1)**2/\
+                torch.sum(self.K * self.M())
+    
+    def act(self, z):
+        return snake(z, self.a)
+
+    def kernel(self, W1, W2, B1, B2):
+        return snake_kernel(W1, W2, B1, B2, self.a)
+
+    def M(self):
+        return self.readout.weight.T @ self.readout.weight
+
+    def U(self, M=None):
+        if M is None:
+            M = self.M()
+        vals, vecs = torch.linalg.eigh(M)
+        sqrt_M = vecs @ torch.diag(torch.sqrt(torch.clip(vals, 1e-5))) @ vecs.T
+
+        self.K = self.kernel(self.hidden.weight, self.hidden.weight,
+                self.hidden.bias[:,None], self.hidden.bias[:,None])
+
+        return sqrt_M/torch.sqrt(torch.sum(M * self.K)/4)
+
+    def first_moment(self):
+        """
+        The expected value of snake(Wx + b) with a standard Gaussian base
+        measure on x
+        """
+        term = torch.cos(2*self.a*self.hidden.bias)*\
+                torch.exp(-2*self.a*torch.diag(self.hidden.weight)**2)
+        return self.hidden.bias + 1/(2*self.a)*(1 - term)
+
+    def second_moment(self):
+        """
+        The variance of snake(Wx + b) with a standard Gaussian base
+        measure on x
+        """
+        C1 = self.first_moment().reshape((-1,1))
+        self.K = self.kernel(self.hidden.weight, self.hidden.weight,
+                self.hidden.bias[:,None], self.hidden.bias[:,None])
+
+        return self.K - C1@C1.T
+
+    def conf_squared_hellinger(self, M0=None):
+        """
+        Compute closed form Hellinger distance up to a conformal transformation
+        between self and SNEFY with parameter M0. The conformal transformation
+        depends on M0, but not M. This is just a Bregman divergence between
+        parameters M and M0.
+        """
+        M = self.M()
+        if M0 is None:
+            self.M0 = torch.eye(M.shape[0])
+        U = self.U() # The parameter of self
+        U0 = self.U(M0) # The parameter of the regularisation 
+
+        C1 = self.first_moment()
+        C2 = self.second_moment()
+        U_sq = U @ U.T
+        U0_sq = U0 @ U0.T
+        
+        # alpha of self
+        alpha = 2 + torch.sum(U*C1) - 2 *\
+                torch.sqrt(1 - 1/4*torch.sum(U_sq*C2))
+
+        # alpha and gradient of alpha of the regularisation
+        alpha0 = 2 + torch.sum(U0*C1) - 2 *\
+                torch.sqrt(1 - 1/4*torch.sum(U0_sq*C2))
+        
+        grad_alpha0 = C1 + 1/4*(C2 @ U0)/ torch.sqrt(1 - 1/4*torch.sum(U0_sq*C2))
+
+        # Bregman divergence generated by alpha
+        bregman = alpha - alpha0 - torch.sum(grad_alpha0 * (U - U0))
+
+        # f divergence is a conformal transformation of Bregman
+        #f_div = norm_constant(escort) * bregman 
+        # where norm_constant(escort) is the normalising constant of the 
+        # escort distribution of the regulariser, which depends on U0 but not
+        # U. Crucially, this is constant w.r.t the parameters U and M
+        return bregman
+
