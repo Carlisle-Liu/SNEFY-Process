@@ -263,7 +263,6 @@ class VariationalSPModel(torch.nn.Module):
         if h is None:
             h_eval = f
         else:
-            f = torch.sum(samples * feature, dim=2)
             h_eval = h(f, hargs)
 
         SP_pred = squared_net * h_eval
@@ -314,6 +313,7 @@ class VariationalSPModel(torch.nn.Module):
             reg = self.parameter_dist.conf_squared_hellinger(M0)*reg_scale
 
             loss = fit + reg
+            print(loss)
             loss.backward()
             optimiser.step()
             #pbar.set_postfix({'NLL': round(loss.item(), 3)})
@@ -351,7 +351,7 @@ class VariationalSPModel(torch.nn.Module):
             z = self.Backbone(inputs)
 
             ## Compute NLL
-            loss  = -self.mll(labels, z)
+            loss = -self.mll(labels, z)
             loss.backward()
             optimiser.step()
             pbar.set_postfix({'NLL': round(loss.item(), 3)})
@@ -363,7 +363,6 @@ class VariationalSPModel(torch.nn.Module):
                     plt.plot(loss_list)
                     plt.savefig('loss_' + str(epoch).zfill(4) + '.png')
                     plt.close()
-
 
         self.save_checkpoint()
             
@@ -391,21 +390,24 @@ class VariationalSPModel(torch.nn.Module):
             ## Obtain inputs' latent representations
             z_query = self.Backbone(x_query).detach()
 
+
+            nll = -self.mll(y_query, z_query, num_samples=1000)
+
             # Find the variational posterior
             self.variational_posterior(x_support, y_support, V0)
 
             ## Compute Mean Squared Error.
-            mse_list_1.append(torch.mean(self.mean_prediction(feature = z_query,
+            mse1 = torch.mean(self.mean_prediction(feature = z_query,
                                                               h = squared_error, 
-                                                              hargs = y_query)).item())
+                                                              hargs = y_query)).item()
+            mse_list_1.append(mse1)
 
-            mse_list_2.append(criterion(self.mean_prediction(feature = z_query), 
-                                                             y_query).item())
-
-            nll = - self.mll(y_query, z_query, num_samples=10000)
+            mse2 = criterion(self.mean_prediction(feature = z_query), 
+                                                             y_query).item()
+            mse_list_2.append(mse2)
+            
             nll_list.append(nll.item())
 
-        
         if config.in_range:
             print("----------------------------------------------------------------------------")
             print("Average In-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
