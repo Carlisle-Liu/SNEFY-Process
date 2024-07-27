@@ -18,8 +18,13 @@ def parse_args():
     # The output dimension of Backbone follows the "data_dim" in "Dataset Params".
     parser.add_argument("--final_layer",     type = str,   default = 'spectral_mixture')
 
+    # Variational SP Params
+    parser.add_argument("--iter_varpost",      type = int,  default = 100, help = "Number of iterations of for solving variational inference")
+    #TODO: https://stackoverflow.com/questions/44561722/why-in-argparse-a-true-is-always-true
+    parser.add_argument("--variational",          default=False, action='store_true', help = "Don't use for ExactSPModel. Use for Variational model")
+
     ## Dataset Params
-    parser.add_argument("--dataset_name",      type = str,  default = "EEG")
+    parser.add_argument("--dataset_name",      type = str,  default = "EEG", help = "'NDX100', 'sines' or 'EEG'")
     parser.add_argument("--train_batch_size",  type = int,  default = 10)
     parser.add_argument("--test_batch_size",   type = int,  default = 200)
     parser.add_argument("--support_size",      type = int,  default = 5)
