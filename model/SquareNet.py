@@ -21,6 +21,7 @@ class SquareNet(torch.nn.Module):
         self.Wmap.bias = torch.nn.Parameter(torch.ones_like(self.Wmap.bias))
         self.noise_var = torch.tensor(config.Noise_Var)
         self.mode = config.mode
+        self.device = config.device
 
     def sigma_fun(self, z):
         return snake(z, self.a)
@@ -93,8 +94,8 @@ class SquareNet(torch.nn.Module):
         return torch.sum(M * K)
 
     def tr_K_M_nu(self, gamma_X, Y, noise_var):
-        temp = torch.eye(gamma_X.shape[0])
-        temp1 = torch.eye(gamma_X.shape[1])
+        temp = torch.eye(gamma_X.shape[0]).to(self.device)
+        temp1 = torch.eye(gamma_X.shape[1]).to(self.device)
 
         mean = gamma_X.T @ torch.linalg.solve(gamma_X @ gamma_X.T + noise_var * temp, Y)
         covar = temp1 - gamma_X.T @ torch.linalg.solve(gamma_X @ gamma_X.T + noise_var * temp, gamma_X)

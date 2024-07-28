@@ -9,10 +9,9 @@ from tqdm import tqdm
 import matplotlib.pyplot as plt
 
 from model.Gaussian_Process import Exact_GP_Model
-from model.Backbone import MLP
+from model.Backbone import MLP, Conv3
 from model.SquareNet import SquareNet
-from data.Sines import sines_data_loader
-from data.Dataloader import Data_Iterator
+from data.Dataloader import Data_Loader
 from utility.utility import setup_seed, squared_error, gaussian_log_likelihood
 from model.kernel import snake, snake_kernel
 
@@ -21,23 +20,36 @@ class ExactSPModel(torch.nn.Module):
     def __init__(self, config):
         super().__init__()
         self.config = config
+        self.device = config.device
         self.SquareNet = SquareNet(self.config)
-        self.Init_GP_Model(self.config)
-        self.Backbone = MLP(self.config) # Backbone and feature extractor are equivalent.
+        self.Init_GP_Model()
+        self.Init_Backbone()
         self.init_ckpt_dir()
 
-    def Init_GP_Model(self, config):
+
+    def Init_Backbone(self):
+        if self.config.dataset_name in ['QMUL']:
+            self.Backbone = Conv3(config = self.config)
+        elif self.config.dataset_name in ['sines', 'NDX100', 'EEG']:
+            self.backbone = MLP(config = self.config)
+    
+
+    def Init_GP_Model(self):
         self.base_likelihood = gpytorch.likelihoods.GaussianLikelihood()
 
-        train_x = torch.ones(config.train_batch_size, config.data_dim)
-        train_y = torch.ones(config.train_batch_size)
+        batch_size = self.config.train_batch_size
+        if self.config.in_range == False and self.config.dataset_name in ['QMUL']:
+            batch_size = 10
+
+        train_x = torch.ones(batch_size, self.config.data_dim)
+        train_y = torch.ones(batch_size)
 
         self.Base_GP_Model = Exact_GP_Model(train_x = train_x,
                                             train_y = train_y,
                                             likelihood = self.base_likelihood,
-                                            config = config)
+                                            config = self.config)
         
-    def set_mode(self, mode):
+    def setup_mode(self, mode):
         if mode == 'train':
             self.SquareNet.train(), self.Base_GP_Model.train(), self.Backbone.train()
         elif mode == 'eval':
@@ -45,6 +57,8 @@ class ExactSPModel(torch.nn.Module):
         else:
             raise TypeError("{} mode is not supported in SNEFY Process.".format(mode))
         self.SquareNet.mode = mode
+        self.to(self.device)
+
 
     def init_ckpt_dir(self):
         ckpt_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
@@ -61,6 +75,7 @@ class ExactSPModel(torch.nn.Module):
                 ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
         self.ckpt_dir = ckpt_dir
 
+
     def mean_prediction(self, GP_pred, feature, num_samples = 10000, h = None, hargs = []):
         self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
         samples = GP_pred.rsample(torch.Size([num_samples]))
@@ -76,8 +91,8 @@ class ExactSPModel(torch.nn.Module):
 
     def train(self, optimiser, config):
         setup_seed(config.train_seed)
-        self.set_mode('train')
-        D_Loader = Data_Iterator(config = config)
+        self.setup_mode('train')
+        data_loader = Data_Loader(config = config)
         
         nll_list = list()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
@@ -87,7 +102,7 @@ class ExactSPModel(torch.nn.Module):
         for epoch in pbar:
             optimiser.zero_grad()
             ## Sample a batch of training data.
-            inputs, labels = D_Loader.sample_data()
+            inputs, labels = data_loader.sample_data()
 
             ## Obtain inputs' latent representations.
             z = self.Backbone(inputs)
@@ -119,8 +134,8 @@ class ExactSPModel(torch.nn.Module):
     def eval(self, config):
         setup_seed(config.test_seed)
         self.load_checkpoint()
-        self.set_mode('eval')
-        D_Loader = Data_Iterator(config = config)
+        self.setup_mode('eval')
+        data_loader = Data_Loader(config = config)
 
         criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
@@ -135,7 +150,7 @@ class ExactSPModel(torch.nn.Module):
         else:
             pbar.set_description("Testing: Out-of-Range")
         for epoch in pbar:
-            x_support, y_support, x_query, y_query = D_Loader.sample_data()
+            x_support, y_support, x_query, y_query = data_loader.sample_data()
 
             ## Update the GP's support data.
             z_support = self.Backbone(x_support).detach()
@@ -269,7 +284,7 @@ class VariationalSPModel(torch.nn.Module):
         mean = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
         return mean
 
-    def set_mode(self, mode):
+    def setup_mode(self, mode):
         if mode == 'train':
             self.Backbone.train()
             for param in self.parameter_dist.parameters():
@@ -335,8 +350,8 @@ class VariationalSPModel(torch.nn.Module):
 
     def train(self, optimiser, config):
         setup_seed(config.train_seed)
-        self.set_mode('train')
-        D_Loader = Data_Iterator(config = config)
+        self.setup_mode('train')
+        D_Loader = Data_Loader(config = config)
         
         loss_list = list()
 
@@ -369,9 +384,9 @@ class VariationalSPModel(torch.nn.Module):
     def eval(self, config):
         setup_seed(config.test_seed)
         self.load_checkpoint()
-        self.set_mode('eval')
+        self.setup_mode('eval')
         # sines = sines_data_loader(config = config)
-        D_Loader = Data_Iterator(config = config)
+        data_loader = Data_Loader(config = config)
 
         criterion = torch.nn.MSELoss()
 
@@ -385,7 +400,7 @@ class VariationalSPModel(torch.nn.Module):
         V0 = self.parameter_dist.readout.weight.detach()
 
         for epoch in pbar:
-            x_support, y_support, x_query, y_query = D_Loader.sample_data()
+            x_support, y_support, x_query, y_query = data_loader.sample_data()
 
             ## Obtain inputs' latent representations
             z_query = self.Backbone(x_query).detach()

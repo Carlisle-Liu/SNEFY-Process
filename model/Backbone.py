@@ -1,6 +1,5 @@
 from torch import nn
 import math
-import torch.nn.functional as F
 import torch
 
 class ScaledCos(nn.Module):
@@ -9,33 +8,60 @@ class ScaledCos(nn.Module):
         self.d = d
 
     def forward(self, x):
-        return 1/math.sqrt(self.d) * torch.cos(x)
+        return 1 / math.sqrt(self.d) * torch.cos(x)
+
+class Last_Layer(nn.Module):
+    def __init__(self, config):
+        super(Last_Layer, self).__init__()
+        if config.dataset_name in ['QMUL']:
+            self.final_layer_in_dim = 2916
+        elif config.dataset_name in ['sines', 'NDX100', 'EEG']:
+            self.final_layer_in_dim = config.data_dim
+
+        if config.final_layer == 'linear':
+            self.layer = nn.Identity()
+        elif config.final_layer == 'spectral_mixture':
+            self.layer = nn.Sequential(
+                nn.Linear(config.final_layer_in_dim, config.data_dim),
+                ScaledCos(config.data_dim)
+            )
+
+    def forward(self, x):
+        return self.layer(x)
 
 
 class MLP(nn.Module):
     def __init__(self, config):
         super(MLP, self).__init__()
 
-        last_layer = self._init_last(config)
-
         self.model = nn.Sequential(
             nn.Linear(1, config.data_dim),
             nn.ReLU(),
             nn.Linear(config.data_dim, config.data_dim),
-            last_layer
+            Last_Layer(config)
         )
-
-    def _init_last(self, config):
-        if config.final_layer == 'linear':
-            last_layer = nn.Identity()
-        elif config.final_layer == 'spectral_mixture':
-            lin = nn.Linear(config.data_dim, config.data_dim)
-            cos = ScaledCos(config.data_dim)
-            # exp = ScaledExp(config.data_dim)
-            last_layer = nn.Sequential(lin, cos)
-        return last_layer
         
     def forward(self, x):
         return self.model(x)
 
     
+class Conv3(nn.Module):
+    def __init__(self, config) -> None:
+        super(Conv3, self).__init__()
+        
+        self.conv = nn.Sequential(
+            nn.Conv2d(3,  36, kernel_size = 3, stride = 2, dilation = 2),
+            nn.ReLU(),
+            nn.Conv2d(36, 36, kernel_size = 3, stride = 2, dilation = 2),
+            nn.ReLU(),
+            nn.Conv2d(36, 36, kernel_size = 3, stride = 2, dilation = 2),
+            nn.ReLU(),
+        )
+
+        self.last_layer = Last_Layer(config = config)
+    
+    def forward(self, x):
+        out = self.conv(x)
+        out = out.view(out.shape[0], -1)
+        out = self.last_layer(out)
+        return out

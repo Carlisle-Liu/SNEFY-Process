@@ -20,15 +20,11 @@ if __name__ == '__main__':
     if config.train_model == True:
         SP.train(optimiser = optimizer, config = config)
 
-
-
     config.mode = 'eval'
     config.in_range = True
     SP.eval(config = config)
     config.in_range = False
     SP.eval(config = config)
-
-    print(config)
 
 
 
