@@ -7,8 +7,8 @@ def parse_args():
     ## SquareNet Params
     parser.add_argument("--Noise_Var",      type = float,  default = 0.05,      help = "Small noise variance introduce to keep Cholesky stable during training.")
     # The input dimension of SN follows the "data_dim" in "Dataset Params".
-    parser.add_argument("--SN_dim_latent",  type = int,    default = 5,        help = "n of SquareNet")
-    parser.add_argument("--SN_dim_out",     type = int,    default = 5,        help = "m of SquareNet")
+    parser.add_argument("--SN_dim_latent",  type = int,    default = 8,        help = "n of SquareNet")
+    parser.add_argument("--SN_dim_out",     type = int,    default = 8,        help = "m of SquareNet")
 
     ## GP Params
     parser.add_argument("--Base_GP_Kernel",  type = str,   default = "linear", choices = ["spectral", "linear", "RBF"])
