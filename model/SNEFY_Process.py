@@ -90,7 +90,7 @@ class ExactSPModel(torch.nn.Module):
         return mean
 
     def train(self, optimiser, config):
-        setup_seed(config.train_seed)
+        # setup_seed(config.train_seed)
         self.setup_mode('train')
         data_loader = Data_Loader(config = config)
         
@@ -132,7 +132,7 @@ class ExactSPModel(torch.nn.Module):
         self.save_checkpoint()
             
     def eval(self, config):
-        setup_seed(config.test_seed)
+        # setup_seed(config.eval_seed)
         self.load_checkpoint()
         self.setup_mode('eval')
         data_loader = Data_Loader(config = config)
@@ -349,7 +349,7 @@ class VariationalSPModel(torch.nn.Module):
         self.ckpt_dir = ckpt_dir
 
     def train(self, optimiser, config):
-        setup_seed(config.train_seed)
+        # setup_seed(config.train_seed)
         self.setup_mode('train')
         D_Loader = Data_Loader(config = config)
         
@@ -382,7 +382,7 @@ class VariationalSPModel(torch.nn.Module):
         self.save_checkpoint()
             
     def eval(self, config):
-        setup_seed(config.test_seed)
+        # setup_seed(config.test_seed)
         self.load_checkpoint()
         self.setup_mode('eval')
         # sines = sines_data_loader(config = config)

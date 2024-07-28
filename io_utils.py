@@ -30,7 +30,7 @@ def parse_args():
     parser.add_argument("--test_batch_size",   type = int,  default = 200)
     parser.add_argument("--support_size",      type = int,  default = 5)
     parser.add_argument("--iter_train",        type = int,  default = 5000)
-    parser.add_argument("--iter_test",         type = int,  default = 50)
+    parser.add_argument("--iter_test",         type = int,  default = 10)
     parser.add_argument("--in_range",          type = bool, default = True,  help = "whether to sample in-range or out-of-range data.")
     parser.add_argument("--data_dim",          type = int,  default = 2916)
 
@@ -61,8 +61,8 @@ def parse_args():
     parser.add_argument("--mode",          type = str,    default = "train",  choices = ["train", "eval"])
     parser.add_argument("--train_model",   action = "store_true",    help = "whether to train a new model.")
     parser.add_argument("--train_seed",    type = str,    default = 7,       help = "training random seed")
-    parser.add_argument("--test_seed",     type = str,    default = 0,       help = "testing random seed")
-    parser.add_argument("--exp_name",      type = str,    default = "Trial", )
+    parser.add_argument("--eval_seed",     type = str,    default = 0,       help = "testing random seed")
+    parser.add_argument("--exp_name",      type = str,    default = "Trial3", )
     parser.add_argument("--lr_all",        type = float,  default = None,    nargs = '?', const = None, help = "A global learning rate for all components of SP.")
     
 

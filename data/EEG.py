@@ -22,6 +22,7 @@ class EEG_data_loader():
         self.support_size = config.support_size
         self.mode = config.mode
         self.query_num = config.NDX100_query_num
+        self.device = config.device
         
     def sample_data(self):
         try:
@@ -31,8 +32,8 @@ class EEG_data_loader():
                                                                   batch_size = 1,
                                                                   shuffle = True))
             inputs, labels = next(self.data_iterator)
-        inputs = inputs.squeeze(0)
-        labels = labels.squeeze(0)
+        inputs = inputs.squeeze(0).to(self.device)
+        labels = labels.squeeze(0).to(self.device)
 
         if self.mode == 'train':
             return inputs, labels

@@ -13,6 +13,7 @@ class sines_data_loader():
 
     def sample_data(self):
         inputs, labels = self.dataset.sample_data(size = self.batch_size)
+        inputs, labels = inputs.to(self.device), labels.to(self.device)
         if self.mode == 'train':
             return inputs, labels
         elif self.mode == 'eval':
