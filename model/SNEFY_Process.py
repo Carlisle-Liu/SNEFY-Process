@@ -31,7 +31,7 @@ class ExactSPModel(torch.nn.Module):
         if self.config.dataset_name in ['QMUL']:
             self.Backbone = Conv3(config = self.config)
         elif self.config.dataset_name in ['sines', 'NDX100', 'EEG']:
-            self.backbone = MLP(config = self.config)
+            self.Backbone = MLP(config = self.config)
     
 
     def Init_GP_Model(self):

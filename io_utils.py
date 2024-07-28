@@ -5,10 +5,10 @@ def parse_args():
     parser = argparse.ArgumentParser(description = 'SNEFY Process Script')
 
     ## SquareNet Params
-    parser.add_argument("--Noise_Var",      type = float,  default = 0.1,      help = "Small noise variance introduce to keep Cholesky stable during training.")
+    parser.add_argument("--Noise_Var",      type = float,  default = 0.05,      help = "Small noise variance introduce to keep Cholesky stable during training.")
     # The input dimension of SN follows the "data_dim" in "Dataset Params".
-    parser.add_argument("--SN_dim_latent",  type = int,    default = 500,        help = "n of SquareNet")
-    parser.add_argument("--SN_dim_out",     type = int,    default = 100,        help = "m of SquareNet")
+    parser.add_argument("--SN_dim_latent",  type = int,    default = 5,        help = "n of SquareNet")
+    parser.add_argument("--SN_dim_out",     type = int,    default = 5,        help = "m of SquareNet")
 
     ## GP Params
     parser.add_argument("--Base_GP_Kernel",  type = str,   default = "linear", choices = ["spectral", "linear", "RBF"])
@@ -16,8 +16,7 @@ def parse_args():
 
     ## Backbone Params
     # The output dimension of Backbone follows the "data_dim" in "Dataset Params".
-    parser.add_argument("--final_layer",     type = str,   default = 'spectral_mixture')
-    parser.add_argument("--final_layer_in_dim",   type = int,    default = 2916)
+    parser.add_argument("--final_layer",     type = str,   default = 'spectral_mixture',   choices = ['spectral_mixture', 'linear'])
 
     # Variational SP Params
     parser.add_argument("--iter_varpost",      type = int,  default = 100, help = "Number of iterations of for solving variational inference")
@@ -25,21 +24,22 @@ def parse_args():
     parser.add_argument("--variational",       default=False, action='store_true', help = "Don't use for ExactSPModel. Use for Variational model")
 
     ## Dataset Params
-    parser.add_argument("--dataset_name",      type = str,  default = "QMUL",   choices = ['sines', 'NDX100', 'EEG', 'QMUL'])
-    parser.add_argument("--train_batch_size",  type = int,  default = 19)
+    parser.add_argument("--dataset_name",      type = str,  default = "sines",   choices = ['sines', 'NDX100', 'EEG', 'QMUL'])
+    parser.add_argument("--train_batch_size",  type = int,  default = 10)
     parser.add_argument("--test_batch_size",   type = int,  default = 200)
     parser.add_argument("--support_size",      type = int,  default = 5)
-    parser.add_argument("--iter_train",        type = int,  default = 5000)
-    parser.add_argument("--iter_test",         type = int,  default = 10)
+    parser.add_argument("--iter_train",        type = int,  default = 50000)
+    parser.add_argument("--iter_test",         type = int,  default = 500)
     parser.add_argument("--in_range",          type = bool, default = True,  help = "whether to sample in-range or out-of-range data.")
-    parser.add_argument("--data_dim",          type = int,  default = 2916)
+    parser.add_argument("--data_dim",          type = int,  default = 40)
 
     ## QMUL Dataset Params
     parser.add_argument("--QMUL_data_dir",      type = str,     default = "../Projects//SNEFY_Process/clean/dataset/QMUL/images")
     parser.add_argument("--QMUL_batch_size",    type = int,     default = 1,     help = "number of person to sample in each batch. Set to 1 to be in line with DKT and NGGP.")
 
     ## Sines Dataset Params
-    parser.add_argument("--data_noise",         type = float,   default = 0.1,   help = "data noise in sines dataset")
+    parser.add_argument("--sines_noise_var",   type = float,   default = 0.1,   help = "data noise in sines dataset")
+    parser.add_argument("--sines_noise_type",   type = str,     default = "heterogeneous",   choices = ["homogeneous", "heterogeneous"])
 
     ## Nasdaq100 Dataset Params
     parser.add_argument("--NDX100_data_dir",    type = str,     default = "./dataset/Nasdaq100/nasdaq100_padding.csv")
@@ -62,7 +62,7 @@ def parse_args():
     parser.add_argument("--train_model",   action = "store_true",    help = "whether to train a new model.")
     parser.add_argument("--train_seed",    type = str,    default = 7,       help = "training random seed")
     parser.add_argument("--eval_seed",     type = str,    default = 0,       help = "testing random seed")
-    parser.add_argument("--exp_name",      type = str,    default = "Trial3", )
+    parser.add_argument("--exp_name",      type = str,    default = "Trial_Hetero", )
     parser.add_argument("--lr_all",        type = float,  default = None,    nargs = '?', const = None, help = "A global learning rate for all components of SP.")
     
 

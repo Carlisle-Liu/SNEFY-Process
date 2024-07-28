@@ -22,7 +22,7 @@ class Last_Layer(nn.Module):
             self.layer = nn.Identity()
         elif config.final_layer == 'spectral_mixture':
             self.layer = nn.Sequential(
-                nn.Linear(config.final_layer_in_dim, config.data_dim),
+                nn.Linear(self.final_layer_in_dim, config.data_dim),
                 ScaledCos(config.data_dim)
             )
 
