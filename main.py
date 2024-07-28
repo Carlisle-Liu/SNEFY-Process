@@ -28,5 +28,7 @@ if __name__ == '__main__':
     config.in_range = False
     SP.eval(config = config)
 
+    print(config)
+
 
 
