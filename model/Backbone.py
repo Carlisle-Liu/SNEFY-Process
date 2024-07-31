@@ -47,13 +47,8 @@ class MLP(nn.Module):
             nn.Linear(1, config.data_dim),
             nn.ReLU(),
             nn.Linear(config.data_dim, config.data_dim),
-            # nn.ReLU(),
+            Last_Layer(config)
         )
-
-        if config.model_name == 'SP':
-            self.model.append(ScaledCos(config.data_dim))
-        elif config.model_name == 'DKT':
-            self.model.append(nn.ReLU())
         
     def forward(self, x):
         return self.model(x)
@@ -72,12 +67,10 @@ class Conv3(nn.Module):
             nn.ReLU(),
         )
 
-        # self.last_layer = Last_Layer(config = config)
-        if config.model_name == 'SP':
-            self.model.append(ScaledCos(config.data_dim))
+        self.last_layer = Last_Layer(config = config)
     
     def forward(self, x):
         out = self.conv(x)
         out = out.view(out.shape[0], -1)
-        # out = self.last_layer(out)
+        out = self.last_layer(out)
         return out
