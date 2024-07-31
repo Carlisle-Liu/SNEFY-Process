@@ -10,6 +10,8 @@ class Exact_GP_Model(gpytorch.models.ExactGP):
                                                                        ard_num_dims = config.data_dim)
         elif config.Base_GP_Kernel == 'linear':
             self.covar_module = gpytorch.kernels.LinearKernel()
+            self.covar_module._set_variance(1.)
+            self.covar_module.raw_variance.requires_grad = False
         elif config.Base_GP_Kernel == 'RBF':
             self.covar_module = gpytorch.kernels.RBFKernel()
         else:

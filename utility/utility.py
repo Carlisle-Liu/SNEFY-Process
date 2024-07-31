@@ -26,5 +26,5 @@ def squared_error(f, y):
 def gaussian_log_likelihood(f, y):
     var = 0.1
     k = y.shape[0]
-    return -1 / (2 * var) * (f - y)**2 - 1 / 2 * np.log(var) - 1/2 * np.log(2 * np.pi)
+    return -1 / (2 * var) * (f - y)**2 - 1 / 2 * np.log(var*2*np.pi)
 

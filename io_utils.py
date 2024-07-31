@@ -19,7 +19,7 @@ def parse_args():
     parser.add_argument("--final_layer",     type = str,   default = 'spectral_mixture',   choices = ['spectral_mixture', 'linear'])
 
     # Variational SP Params
-    parser.add_argument("--iter_varpost",      type = int,  default = 100, help = "Number of iterations of for solving variational inference")
+    parser.add_argument("--iter_varpost",      type = int,  default = 200, help = "Number of iterations of for solving variational inference")
     #TODO: https://stackoverflow.com/questions/44561722/why-in-argparse-a-true-is-always-true
     parser.add_argument("--variational",       default=False, action='store_true', help = "Don't use for ExactSPModel. Use for Variational model")
 
