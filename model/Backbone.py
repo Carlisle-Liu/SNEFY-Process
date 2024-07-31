@@ -14,21 +14,26 @@ class ScaledCos(nn.Module):
 class Last_Layer(nn.Module):
     def __init__(self, config):
         super(Last_Layer, self).__init__()
+        self.layer = nn.Sequential()
+
         if config.dataset_name in ['QMUL']:
             self.final_layer_in_dim = 2916
+            self.layer.append(nn.Linear(self.final_layer_in_dim,
+                config.data_dim)) # Uses a conv layer, so need another linear
+            # to step down data dimensions
         elif config.dataset_name in ['sines', 'NDX100', 'EEG']:
             self.final_layer_in_dim = config.data_dim
 
         if config.final_layer == 'linear':
-            self.layer = nn.Identity()
+            self.layer.append(nn.Identity())
         elif config.final_layer == 'spectral_mixture':
+            self.layer.append(ScaledCos(config.data_dim))
             """
             self.layer = nn.Sequential(
                 nn.Linear(self.final_layer_in_dim, config.data_dim),
                 ScaledCos(config.data_dim)
             )
             """
-            self.layer = ScaledCos(config.data_dim)
 
     def forward(self, x):
         return self.layer(x)
