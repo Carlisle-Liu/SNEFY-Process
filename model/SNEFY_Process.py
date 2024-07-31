@@ -12,7 +12,7 @@ from model.Gaussian_Process import Exact_GP_Model
 from model.Backbone import MLP, Conv3
 from model.SquareNet import SquareNet
 from data.Dataloader import Data_Loader
-from utility.utility import setup_seed, squared_error, gaussian_log_likelihood
+from utility.utility import squared_error, gaussian_log_likelihood
 from model.kernel import snake, snake_kernel
 
 #torch.autograd.detect_anomaly(True)
