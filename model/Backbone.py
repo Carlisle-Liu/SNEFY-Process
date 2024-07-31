@@ -6,10 +6,11 @@ class ScaledCos(nn.Module):
     def __init__(self, d):
         super().__init__()
         self.d = d
-        self.scale = torch.nn.Parameter(torch.Tensor([1.]))
+        # self.scale = torch.nn.Parameter(torch.Tensor([1.]))
 
     def forward(self, x):
-        return self.scale / math.sqrt(self.d) * torch.cos(x)
+        # return self.scale / math.sqrt(self.d) * torch.cos(x)
+        return 1. / math.sqrt(self.d) * torch.cos(x)
 
 class Last_Layer(nn.Module):
     def __init__(self, config):

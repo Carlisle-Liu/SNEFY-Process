@@ -167,13 +167,13 @@ class ExactSPModel(torch.nn.Module):
 
             ## Compute Mean Squared Error.
             mse_list_2.append(criterion(self.expectation(GP_pred = GP_pred, 
-                                                             feature = z_query), 
-                                                             y_query).item())
+                                                         feature = z_query), 
+                                                         y_query).item())
             
             mse_list_1.append(torch.mean(self.expectation(GP_pred = GP_pred, 
-                                                              feature = z_query,
-                                                              h = squared_error, 
-                                                              hargs = y_query)).item())
+                                                          feature = z_query,
+                                                          h = squared_error, 
+                                                          hargs = y_query)).item())
 
             mse_list_0.append(criterion(GP_pred.mean, y_query).item())
 
