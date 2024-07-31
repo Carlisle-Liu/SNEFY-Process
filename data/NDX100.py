@@ -4,7 +4,7 @@ import numpy as np
 
 from sklearn import preprocessing
 from sklearn.model_selection import train_test_split
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, DataLoader
 
 # import sys
 # sys.path.append('../')
@@ -12,103 +12,69 @@ from torch.utils.data import Dataset
 import pdb
 
 
-
-class nasdaq_data_loader():
+class NDX100_Data_Loader():
     def __init__(self, config):
-        self.dataset = NDX100(config = config)
-        self.data_iterator = iter(torch.utils.data.DataLoader(self.dataset,
-                                                              batch_size = 1,
-                                                              shuffle = True))
-        self.support_size = config.support_size
-        self.mode = config.mode
-        self.query_num = config.NDX100_query_num
-        self.device = config.device
-        
+        self.config      = config
+        self.batch_size  = 10 if config.mode == 'train' else 200
+        self.data_loader = iter(DataLoader(dataset = NDX100_Dataset(config = config),
+                                           batch_size = self.batch_size,
+                                           shuffle = True,
+                                           drop_last = True))
+
+
     def sample_data(self):
         try:
-            inputs, labels = next(self.data_iterator)
+            inputs, labels = next(self.data_loader)
         except StopIteration:
-            self.data_iterator = iter(torch.utils.data.DataLoader(self.dataset,
-                                                                  batch_size = 1,
-                                                                  shuffle = True))
-            inputs, labels = next(self.data_iterator)
-        inputs = inputs.squeeze(0).to(self.device)
-        labels = labels.squeeze(0).to(self.device)
+            self.data_loader = iter(DataLoader(dataset = NDX100_Dataset(config = self.config),
+                                               batch_size = self.batch_size,
+                                               shuffle = True,
+                                               drop_last = True))
+            inputs, labels = next(self.data_loader)
+        
+        labels = labels.squeeze(1)
+        return inputs, labels
+    
 
-        if self.mode == 'train':
-            return inputs, labels
-        elif self.mode == 'eval':
-            idx = np.arange(self.query_num)
-            np.random.shuffle(idx)
-            idx_supp = np.sort(idx[0 : self.support_size])
-
-            ## Evaluating on both support and query data is in-line with NGGP.
-            x_supp    = inputs[idx_supp]
-            y_supp    = labels[idx_supp]
-            x_query   = inputs
-            y_query   = labels
-            return x_supp, y_supp, x_query, y_query
-
-
-
-class NDX100(Dataset):
+class NDX100_Dataset(Dataset):
     def __init__(self, config):
+        self.TEST_RATIO = 0.3
+        self.INDEX      = 'NDX'
         self.in_range   = config.in_range
         self.mode       = config.mode
-        self.window     = config.NDX100_window
-        self.query_num  = config.NDX100_query_num
-        self.normalise_data = config.NDX100_norm_data
         self.init_data(config = config)
 
+
     def init_data(self, config):
-        # Setup data depending on mode and evaluation range.
-        if config.in_range:
-            idx = 'NDX'
-            test_ratio = config.NDX100_test_ratio
-        else:
-            idx = 'YHOO'
-            test_ratio = 0.99
-        # Load raw data.
-        data = pd.read_csv(config.NDX100_data_dir, usecols = [idx]).fillna(-1)
-        self.num = data.shape[0]
+        data = pd.read_csv(config.NDX100_data_dir, usecols = [self.INDEX]).fillna(-1)
+        scaler = preprocessing.MinMaxScaler()
+        data = scaler.fit_transform(data)
 
-        # Normalise the index values of the raw data. 
-        if self.normalise_data:
-            scaler = preprocessing.MinMaxScaler()
-            data = scaler.fit_transform(data)
-        else:
-            data.to_numpy()
+        # Select the train/test data based on the mode.
+        train_set, test_set = train_test_split(data, test_size = self.TEST_RATIO, shuffle = False)
+        if self.mode == 'train':
+            self.data = train_set 
+        elif self.mode == 'eval':
+            if config.in_range:
+                self.data = train_set
+            else:
+                self.data = data
 
-        if config.in_range:
-            train_set, test_set = train_test_split(data,
-                                                test_size = test_ratio,
-                                                random_state = 42,
-                                                shuffle = False)
-            if self.mode == 'train':
-                self.data = train_set 
-            elif self.mode == 'eval':
-                self.data = test_set
-        else:
-            self.data = data
+        # Setup for the __len__() function of the Dataset.
+        self.num = self.data.shape[0]
 
     def __len__(self):
-        return len(self.data) - self.query_num * self.window - self.window
+        return self.num
 
     def __getitem__(self, idx):
-        inputs = range(idx, idx + self.query_num * self.window, self.window)
-        labels = self.data[inputs]
-        inputs = torch.FloatTensor(inputs).unsqueeze(1)
-        labels = torch.FloatTensor(labels).squeeze(1)
-
-        # Normalise the data point index.
-        inputs = inputs / self.num
-        
+        labels = torch.FloatTensor(self.data[idx])
+        inputs = torch.FloatTensor([idx])
         return inputs, labels
+
 
         
 
 # if __name__ == '__main__':
 #     config = parse_args()
 #     Loader = nasdaq_data_loader(config = config)
-#     pack = Loader.sample_data()
-#     pdb.set_trace()
+#     inputs, labels = Loader.sample_data()

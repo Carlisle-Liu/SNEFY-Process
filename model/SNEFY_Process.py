@@ -98,7 +98,7 @@ class ExactSPModel(torch.nn.Module):
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
         pbar = tqdm(range(config.iter_train))
-        pbar.set_description("Training")
+        pbar.set_description("SNEFY Process - Training")
         for epoch in pbar:
             optimiser.zero_grad()
             ## Sample a batch of training data.
@@ -146,9 +146,9 @@ class ExactSPModel(torch.nn.Module):
         nll_list = list()
         pbar = tqdm(range(config.iter_test))
         if config.in_range:
-            pbar.set_description("Testing: In-Range")
+            pbar.set_description("SNEFY Process - Testing (In-Range)")
         else:
-            pbar.set_description("Testing: Out-of-Range")
+            pbar.set_description("SNEFY Process - Testing (Out-of-Range)")
         for epoch in pbar:
             x_support, y_support, x_query, y_query = data_loader.sample_data()
 

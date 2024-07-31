@@ -13,9 +13,9 @@ import pdb
 
 
 
-class EEG_data_loader():
+class EEG_Data_Loader():
     def __init__(self, config):
-        self.dataset = EEG(config = config)
+        self.dataset = EEG_Dataset(config = config)
         self.data_iterator = iter(torch.utils.data.DataLoader(self.dataset,
                                                               batch_size = 1,
                                                               shuffle = True))
@@ -51,7 +51,7 @@ class EEG_data_loader():
 
 
 
-class EEG(Dataset):
+class EEG_Dataset(Dataset):
     def __init__(self, config):
         self.in_range   = config.in_range
         self.mode       = config.mode

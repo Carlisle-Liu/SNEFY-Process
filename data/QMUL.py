@@ -22,41 +22,47 @@ TEST_PERSON  = ['RichardBGrey', 'TasosHGrey', 'SarahLGrey', 'AndreeaVGrey', 'Yog
 
 
 
-class QMUL_data_loader():
+class QMUL_Data_Loader():
     def __init__(self, config):
-        self.dataset = QMUL_Dataset(config = config)
-        self.batch_size = config.QMUL_batch_size
-        self.loader = iter(DataLoader(self.dataset, batch_size = self.batch_size, shuffle = True))
-        self.support_size = config.support_size
-        self.mode = config.mode
-        self.device = config.device
+        self.config = config
+        self.batch_size = 1
+        self.loader = iter(DataLoader(dataset = QMUL_Dataset(config = config), 
+                                      batch_size = self.batch_size, 
+                                      shuffle = True))
+        # self.support_size = config.support_size
+        # self.mode = config.mode
+        # self.device = config.device
 
     def sample_data(self):
         try:
             inputs, labels = next(self.loader)
         except StopIteration:
-            self.loader= iter(DataLoader(self.dataset, batch_size = self.batch_size, shuffle = True))
+            self.loader= iter(DataLoader(dataset = QMUL_Dataset(config = self.config), 
+                                         batch_size = self.batch_size, 
+                                         shuffle = True))
             inputs, labels = next(self.loader)
 
         inputs = inputs.squeeze(0)
         labels = labels.squeeze(0)
 
-        inputs = inputs.to(self.device)
-        labels = labels.to(self.device)
+        return inputs, labels
 
-        if self.mode == 'train':
-            return inputs, labels
-        elif self.mode == 'eval':
-            idx = np.arange(self.dataset.query_num)
-            np.random.shuffle(idx)
-            idx_supp = np.sort(idx[0 : self.support_size])
+        # inputs = inputs.to(self.device)
+        # labels = labels.to(self.device)
 
-            ## Evaluating on both support and query data is in-line with NGGP.
-            x_supp    = inputs[idx_supp]
-            y_supp    = labels[idx_supp]
-            x_query   = inputs
-            y_query   = labels
-            return x_supp, y_supp, x_query, y_query
+        # if self.mode == 'train':
+        #     return inputs, labels
+        # elif self.mode == 'eval':
+        #     idx = np.arange(self.dataset.query_num)
+        #     np.random.shuffle(idx)
+        #     idx_supp = np.sort(idx[0 : self.support_size])
+
+        #     ## Evaluating on both support and query data is in-line with NGGP.
+        #     x_supp    = inputs[idx_supp]
+        #     y_supp    = labels[idx_supp]
+        #     x_query   = inputs
+        #     y_query   = labels
+        #     return x_supp, y_supp, x_query, y_query
 
 
 class QMUL_Dataset(Dataset):
@@ -111,10 +117,10 @@ class QMUL_Dataset(Dataset):
 
 
 
-if __name__ == '__main__':
-    config = parse_args()
-    dloader = QMUL_Loader(config = config)
-    x, y = dloader.sample_data()
+# if __name__ == '__main__':
+#     config = parse_args()
+#     dloader = QMUL_Loader(config = config)
+#     x, y = dloader.sample_data()
 
 
 
