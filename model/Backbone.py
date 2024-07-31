@@ -22,10 +22,13 @@ class Last_Layer(nn.Module):
         if config.final_layer == 'linear':
             self.layer = nn.Identity()
         elif config.final_layer == 'spectral_mixture':
+            """
             self.layer = nn.Sequential(
                 nn.Linear(self.final_layer_in_dim, config.data_dim),
                 ScaledCos(config.data_dim)
             )
+            """
+            self.layer = ScaledCos(config.data_dim)
 
     def forward(self, x):
         return self.layer(x)
