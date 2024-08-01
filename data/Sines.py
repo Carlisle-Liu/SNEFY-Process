@@ -6,32 +6,26 @@ class Sine_Data_Loader():
     """Sine function dataset.
     Params:
     -------
-    config.noise_type : str
-        - choices: [homogeneous, heterogeneous]
-    config.batch_size : int
-        - depends on config.mode: [train, eval]
+    config.noise_type (str): choices: [homogeneous, heterogeneous];
+    config.batch_size (int): sets up by default, depending on config.mode: [train, eval];
     """
     def __init__(self, config):
-        # Dataset-specific attributes.
+        # Dataset attributes.
         self.AMP        = [0.1, 5.0]
         self.PHASE      = [0.0, np.pi]
         self.DOMAIN     = [-5, 5] if config.in_range else [-5, 10]
         self.NOISE_VAR  = 0.1
 
-        # Dataset-specific parameters.
+        # Dataset parameters.
         self.noise_type = config.sines_noise_type
         self.batch_size = 10 if config.mode == 'train' else 200
 
     def sample_data(self):
-        """
-        Returns
-        -------
-        x: torch.Tensor
-            - size: [10, 1]; 
-            - type: torch.float32;
-        y: torch.Tensor 
-            - size: [10];
-            - type: torch.float32;
+        """Sample a batch of data.
+        Returns:
+        --------
+        x (torch.Tensor):   - size: [10, 1];   - type: torch.float32;
+        y (torch.Tensor):   - size: [10];      - type: torch.float32;
         """
         # Sample batch-specific amplitude and phase, one for each.
         amplitude = np.random.uniform(self.AMP[0],    self.AMP[1],    size = 1)
