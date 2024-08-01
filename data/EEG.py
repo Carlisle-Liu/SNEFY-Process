@@ -1,99 +1,100 @@
 import pandas as pd
 import torch
-import numpy as np
 
 from sklearn import preprocessing
 from sklearn.model_selection import train_test_split
-from torch.utils.data import Dataset
-
-import sys
-sys.path.append('../')
-from io_utils import parse_args
-import pdb
-
+from torch.utils.data import Dataset, DataLoader
 
 
 class EEG_Data_Loader():
+    """EEG Dataloader."""
     def __init__(self, config):
-        self.dataset = EEG_Dataset(config = config)
-        self.data_iterator = iter(torch.utils.data.DataLoader(self.dataset,
-                                                              batch_size = 1,
-                                                              shuffle = True))
-        self.support_size = config.support_size
-        self.mode = config.mode
-        self.query_num = config.NDX100_query_num
-        self.device = config.device
-        
+        # Dataset parameters
+        self.config      = config
+        self.batch_size  = 10 if config.mode == 'train' else 200
+
+        # Setup the NDX100 dataset for loader.
+        self.data_loader = iter(DataLoader(dataset = EEG_Dataset(config = config),
+                                           batch_size = self.batch_size,
+                                           shuffle = True,
+                                           drop_last = True))
+
+
     def sample_data(self):
+        """Sample a batch of data.
+        Returns:
+        --------
+        inputs (torch.Tensor):   -size: [self.batch_size, 1];   -type: torch.float32;
+        labels (torch.Tensor):   -size: [self.batch_size];      -type: torch.float32;
+        """
         try:
-            inputs, labels = next(self.data_iterator)
+            inputs, labels = next(self.data_loader)
         except StopIteration:
-            self.data_iterator = iter(torch.utils.data.DataLoader(self.dataset,
-                                                                  batch_size = 1,
-                                                                  shuffle = True))
-            inputs, labels = next(self.data_iterator)
-        inputs = inputs.squeeze(0).to(self.device)
-        labels = labels.squeeze(0).to(self.device)
-
-        if self.mode == 'train':
-            return inputs, labels
-        elif self.mode == 'eval':
-            idx = np.arange(self.query_num)
-            np.random.shuffle(idx)
-            idx_supp = np.sort(idx[0 : self.support_size])
-
-            ## Evaluating on both support and query data is in-line with NGGP.
-            x_supp    = inputs[idx_supp]
-            y_supp    = labels[idx_supp]
-            x_query   = inputs
-            y_query   = labels
-            return x_supp, y_supp, x_query, y_query
-
-
+            self.data_loader = iter(DataLoader(dataset = EEG_Dataset(config = self.config),
+                                               batch_size = self.batch_size,
+                                               shuffle = True,
+                                               drop_last = True))
+            inputs, labels = next(self.data_loader)
+        
+        labels = labels.squeeze(1)
+        return inputs, labels
+    
 
 class EEG_Dataset(Dataset):
+    """EEG Dataset."""
     def __init__(self, config):
+        # Dataset attributes.
+        self.TEST_RATIO = 0.3
+        self.COLUMN     = 'Unnamed: 15'
+
+        # Dataset parameters.
+        self.data_dir   = config.EEG_data_dir
         self.in_range   = config.in_range
         self.mode       = config.mode
-        self.window     = config.EEG_window
-        self.query_num  = config.EEG_query_num
-        self.column     = 'Unnamed: 15'
-        self.init_data(config = config)
 
-    def init_data(self, config):
+        self.init_data()
+
+
+    def init_data(self):
+        """Initialise the NDX100 dataset."""
+        data = pd.read_csv(self.data_dir, usecols = [self.COLUMN]).fillna(-1)
+
+        # Mix-Max normalise the raw data.
         scaler = preprocessing.MinMaxScaler()
-        # Load raw data.
-        if self.in_range:
-            data = pd.read_csv(config.EEG_data_dir_in, usecols = [self.column]).fillna(-1)
-        else:
-            data = pd.read_csv(config.EEG_data_dir_out, usecols = [self.column]).fillna(-1)
-            
-        self.num = data.shape[0]
         data = scaler.fit_transform(data)
-        
-        train_set, test_set = train_test_split(data, test_size = config.EEG_test_ratio, shuffle = False)
+
+        # Select the corresponding data for training or in-range/out-of-range evaluation.
+        train_set, test_set = train_test_split(data, test_size = self.TEST_RATIO, shuffle = False)
         if self.mode == 'train':
-            self.data = train_set
+            self.data = train_set 
         elif self.mode == 'eval':
-            self.data = test_set
+            if self.in_range:
+                self.data = train_set
+            else:
+                self.data = data
+
+        # Setup for the __len__() function of the Dataset.
+        self.num = self.data.shape[0]
 
     def __len__(self):
-        return len(self.data) - self.query_num * self.window - self.window
+        """
+        Returns
+        -------
+        self.num (int): dataset size
+        """
+        return self.num
 
     def __getitem__(self, idx):
-        inputs = range(idx, idx + self.query_num * self.window, self.window)
-        labels = self.data[inputs]
-        inputs = torch.FloatTensor(inputs).unsqueeze(1)
-        labels = torch.FloatTensor(labels).squeeze(1)
+        """Sample the data at the provided index.
+        Params
+        ------
+        idx (int): index of the data;
 
-        # Normalise the data point index.
-        inputs = inputs / self.num
-        
+        Returns
+        -------
+        inputs (torch.Tensor):   - size: [1];   - type: torch.float32;
+        labels (torch.Tensor):   - size: [1];   - type: torch.float32;
+        """
+        labels = torch.FloatTensor(self.data[idx])
+        inputs = torch.FloatTensor([idx])
         return inputs, labels
-
-        
-
-# if __name__ == '__main__':
-#     config = parse_args()
-#     data = EEG(config = config)
-#     pdb.set_trace()

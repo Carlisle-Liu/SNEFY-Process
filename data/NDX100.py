@@ -52,7 +52,7 @@ class NDX100_Dataset(Dataset):
         self.in_range   = config.in_range
         self.mode       = config.mode
 
-        self.init_data(config = config)
+        self.init_data()
 
 
     def init_data(self):
