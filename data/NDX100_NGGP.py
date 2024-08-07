@@ -33,7 +33,7 @@ class NDX100_NGGP_Data_Loader():
             self.data_loader = iter(DataLoader(dataset    = NDX100_NGGP_Dataset(config = self.config),
                                                batch_size = self.BATCH_SIZE,
                                                shuffle    = True))
-            inputs, labels = next(self.data_iterator)
+            inputs, labels = next(self.data_loader)
         inputs = inputs.squeeze(0)
         labels = labels.squeeze(0)
 
