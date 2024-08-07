@@ -3,6 +3,7 @@ import math
 import torch
 
 class ScaledCos(nn.Module):
+    """A scaled cosine activation function."""
     def __init__(self, d):
         super().__init__()
         self.d = d
@@ -11,6 +12,15 @@ class ScaledCos(nn.Module):
         return 1. / math.sqrt(self.d) * torch.cos(x)
 
 class Last_Layer(nn.Module):
+    """
+    Final layer of the feature extractor (backbone) of the SNEFY Process.
+
+    Params:
+    -------
+    final_layer (str): determines whether to apply identity or scaled cosine activation function
+                       to mimix linear or mixture spectral kernel on the features.
+                       can be changed in "io_utils.py".
+    """
     def __init__(self, config):
         super(Last_Layer, self).__init__()
         self.layer = nn.Sequential()
@@ -25,6 +35,7 @@ class Last_Layer(nn.Module):
 
 
 class MLP(nn.Module):
+    """2-layer MLP feature extractor."""
     def __init__(self, config):
         super(MLP, self).__init__()
 
@@ -34,6 +45,7 @@ class MLP(nn.Module):
             nn.Linear(config.data_dim, config.data_dim)
         )
 
+        # Final activation function based on the model.
         if config.model_name == 'SP':
             self.model.append(Last_Layer(config))
         elif config.model_name == 'DKT':
@@ -44,6 +56,7 @@ class MLP(nn.Module):
 
     
 class Conv3(nn.Module):
+    "3-layer CNN feature extractor."
     def __init__(self, config) -> None:
         super(Conv3, self).__init__()
         
@@ -55,6 +68,7 @@ class Conv3(nn.Module):
             nn.Conv2d(36, 36, kernel_size = 3, stride = 2, dilation = 2)
         )
 
+        # Final activation function based on the model.
         if config.model_name == 'SP':
             self.model.append(Last_Layer(config))
         elif config.model_name == 'DKT':
