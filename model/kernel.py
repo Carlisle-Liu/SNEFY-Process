@@ -1,5 +1,9 @@
 import torch
+import gpytorch
 import numpy as np
+from torch import nn
+
+from model.Backbone import ScaledCos
 
 def snake(z, a = 0.5):
     return z + torch.sin(a * z) ** 2 / a
@@ -232,3 +236,63 @@ def relu1d_kernel(W1, W2, B1, B2, a):
     for lower_upper in a:
         s = s + relu1d_kernel_(W1, W2, B1, B2, lower_upper[0], lower_upper[1])
     return s
+
+
+
+
+
+
+class NN_Kernel(gpytorch.kernels.Kernel):
+    def __init__(self, config):
+        super(NN_Kernel, self).__init__()
+        # Kernel attributes.
+        self.DIM_LATENT = 16
+        self.DIM_OUTPUT = 16
+
+        # Kernel parameter.
+        self.dim_input  = config.data_dim
+
+        self.model = nn.Sequential(
+            nn.Linear(self.dim_input, self.DIM_LATENT),
+            nn.ReLU(),
+            nn.Linear(self.DIM_LATENT, self.DIM_OUTPUT),
+            # Following NGGP's implementation of using ReLU() activation in the last layer, but it doesn't work
+            # However, Sigmoid() and Tanh() activation function works amazingly.
+            nn.ReLU(),
+        )
+
+    def forward(self, x1, x2, diag = False, last_dim_is_batch = False, full_covar = True, **params):
+        r"""
+        Computes the covariance between x1 and x2.
+        This method should be imlemented by all Kernel subclasses.
+
+        Args:
+            :attr:`x1` (Tensor `n x d` or `b x n x d`):
+                First set of data
+            :attr:`x2` (Tensor `m x d` or `b x m x d`):
+                Second set of data
+            :attr:`diag` (bool):
+                Should the Kernel compute the whole kernel, or just the diag?
+            :attr:`last_dim_is_batch` (tuple, optional):
+                If this is true, it treats the last dimension of the data as another batch dimension.
+                (Useful for additive structure over the dimensions). Default: False
+
+        Returns:
+            :class:`Tensor` or :class:`gpytorch.lazy.LazyTensor`.
+                The exact size depends on the kernel's evaluation mode:
+
+                * `full_covar`: `n x m` or `b x n x m`
+                * `full_covar` with `last_dim_is_batch=True`: `k x n x m` or `b x k x n x m`
+                * `diag`: `n` or `b x n`
+                * `diag` with `last_dim_is_batch=True`: `k x n` or `b x k x n`
+        """
+        if last_dim_is_batch:
+            raise NotImplementedError()
+        else:
+            z1 = self.model(x1)
+            z2 = self.model(x2)
+            out = torch.matmul(z1, z2.T)
+            if diag:
+                return torch.diag(out)
+            else:
+                return out

@@ -1,5 +1,7 @@
 import gpytorch
 
+from model.kernel import NN_Kernel
+
 
 class Exact_GP_Model(gpytorch.models.ExactGP):
     def __init__(self, train_x, train_y, likelihood, config):
@@ -14,6 +16,8 @@ class Exact_GP_Model(gpytorch.models.ExactGP):
             self.covar_module.raw_variance.requires_grad = False
         elif config.Base_GP_Kernel == 'RBF':
             self.covar_module = gpytorch.kernels.RBFKernel()
+        elif config.Base_GP_Kernel == 'NN_Linear':
+            self.covar_module = NN_Kernel(config = config)
         else:
             raise TypeError("{} kernel is not supported".format(config.Base_GP_Kernel))
         
