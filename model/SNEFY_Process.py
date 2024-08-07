@@ -32,7 +32,7 @@ class ExactSPModel(torch.nn.Module):
     def Init_Backbone(self):
         if self.config.dataset_name in ['QMUL']:
             self.Backbone = Conv3(config = self.config)
-        elif self.config.dataset_name in ['sines', 'NDX100', 'EEG']:
+        elif self.config.dataset_name in ['sines', 'NDX100', 'EEG', 'NDX100_NGGP']:
             self.Backbone = MLP(config = self.config)
 
     def Init_GP_Model(self):
@@ -114,6 +114,7 @@ class ExactSPModel(torch.nn.Module):
 
             ## Compute NLL from GP and SP.
             nll_g = - mll(GP_pred, self.Base_GP_Model.train_targets)
+
             nll_s = self.SquareNet.compute_NLL(feature = z, label = labels)
             loss  = nll_g + nll_s
 

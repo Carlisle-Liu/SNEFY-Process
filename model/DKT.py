@@ -27,7 +27,7 @@ class DKT(torch.nn.Module):
     def Init_Backbone(self):
         if self.config.dataset_name in ['QMUL']:
             self.Backbone = Conv3(config = self.config)
-        elif self.config.dataset_name in ['sines', 'NDX100', 'EEG']:
+        elif self.config.dataset_name in ['sines', 'NDX100', 'EEG', 'NDX100_NGGP']:
             self.Backbone = MLP(config = self.config)
     
 
@@ -92,7 +92,7 @@ class DKT(torch.nn.Module):
             z = self.Backbone(inputs)
 
             ## Compute GP's posterior predictive distribution.
-            self.Base_GP_Model.set_train_data(inputs=z, targets=labels)  
+            self.Base_GP_Model.set_train_data(inputs = z, targets = labels)  
             GP_pred = self.Base_GP_Model(z)
 
             ## Compute NLL from GP and SP.
