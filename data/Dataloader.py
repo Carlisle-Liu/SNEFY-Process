@@ -1,33 +1,41 @@
 from data.NDX100 import NDX100_Data_Loader
-from data.Sines import Sines_Data_Loader
+from data.Sines import Sine_Data_Loader
 from data.EEG import EEG_Data_Loader
 from data.QMUL import QMUL_Data_Loader
+from data.NDX100_NGGP import NDX100_NGGP_Data_Loader
 
 import numpy as np
-from torch.utils.data import DataLoader
-import pdb
-
 
 
 class Data_Loader():
     def __init__(self, config):
-        # All expperiment share the same support size of 5.
+        # Dataloader attribute.
         self.SUPPORT_SIZE = 5
+
+        # Dataloder parameters.
         self.mode = config.mode
         self.device = config.device
         self.init_loader(config = config)
         
+
     def init_loader(self, config):
+        """Setup the task-specific dataloader."""
         if config.dataset_name == 'NDX100':
             self.loader = NDX100_Data_Loader(config = config)
+        elif config.dataset_name == 'NDX100_NGGP':
+            self.loader = NDX100_NGGP_Data_Loader(config = config)
         elif config.dataset_name == 'sines':
-            self.loader = Sines_Data_Loader(config = config)
+            self.loader = Sine_Data_Loader(config = config)
         elif config.dataset_name == 'EEG':
             self.loader = EEG_Data_Loader(config = config)
         elif config.dataset_name == 'QMUL':
             self.loader = QMUL_Data_Loader(config = config)
 
     def sample_data(self):
+        """Sample a batch of data from task-specific dataloader.
+        Returns:
+        --------
+        """
         inputs, labels = self.loader.sample_data()
         inputs, labels = inputs.to(self.device), labels.to(self.device)
 

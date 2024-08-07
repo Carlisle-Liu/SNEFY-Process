@@ -1,114 +1,99 @@
 import pandas as pd
 import torch
-import numpy as np
 
 from sklearn import preprocessing
 from sklearn.model_selection import train_test_split
-from torch.utils.data import Dataset
-
-# import sys
-# sys.path.append('../')
-# from io_utils import parse_args
-import pdb
+from torch.utils.data import Dataset, DataLoader
 
 
-
-class nasdaq_data_loader():
+class NDX100_NGGP_Data_Loader():
+    """NDX100 (NGGP) Dataloader."""
     def __init__(self, config):
-        self.dataset = NDX100(config = config)
-        self.data_iterator = iter(torch.utils.data.DataLoader(self.dataset,
-                                                              batch_size = 1,
-                                                              shuffle = True))
-        self.support_size = config.support_size
-        self.mode = config.mode
-        self.query_num = config.NDX100_query_num
-        self.device = config.device
+        # Dataloader attributes.
+        self.BATCH_SIZE = 1
+
+        # Dataloader parameters.
+        self.config = config
+
+        # Setup the NDX100 (NGGP) dataset for loader.
+        self.data_loader = iter(DataLoader(dataset    = NDX100_NGGP_Dataset(config = config),
+                                           batch_size = self.BATCH_SIZE,
+                                           shuffle    = True))
         
     def sample_data(self):
+        """Sample a batch of data.
+        Returns:
+        --------
+        inputs (torch.Tensor):   -size: [10, 1];   -type: torch.float32;
+        labels (torch.Tensor):   -size: [10];      -type: torch.float32;
+        """
         try:
-            inputs, labels = next(self.data_iterator)
+            inputs, labels = next(self.data_loader)
         except StopIteration:
-            self.data_iterator = iter(torch.utils.data.DataLoader(self.dataset,
-                                                                  batch_size = 1,
-                                                                  shuffle = True))
+            self.data_loader = iter(DataLoader(dataset    = NDX100_NGGP_Dataset(config = self.config),
+                                               batch_size = self.BATCH_SIZE,
+                                               shuffle    = True))
             inputs, labels = next(self.data_iterator)
-        inputs = inputs.squeeze(0).to(self.device)
-        labels = labels.squeeze(0).to(self.device)
+        inputs = inputs.squeeze(0)
+        labels = labels.squeeze(0)
 
-        if self.mode == 'train':
-            return inputs, labels
-        elif self.mode == 'eval':
-            idx = np.arange(self.query_num)
-            np.random.shuffle(idx)
-            idx_supp = np.sort(idx[0 : self.support_size])
-
-            ## Evaluating on both support and query data is in-line with NGGP.
-            x_supp    = inputs[idx_supp]
-            y_supp    = labels[idx_supp]
-            x_query   = inputs
-            y_query   = labels
-            return x_supp, y_supp, x_query, y_query
+        return inputs, labels
 
 
-
-class NDX100(Dataset):
+class NDX100_NGGP_Dataset(Dataset):
+    "NDX100 (NGGP) Dataset."
     def __init__(self, config):
+        # Dataset attributes.
+        self.WINDOW     = 10
+        self.QUERY_NUM  = 10
+        self.TEST_RATIO = 0.3
+        
+        # Dataset parameters.
+        self.data_dir   = config.NDX100_data_dir
         self.in_range   = config.in_range
         self.mode       = config.mode
-        self.window     = config.NDX100_window
-        self.query_num  = config.NDX100_query_num
-        self.normalise_data = config.NDX100_norm_data
         self.init_data(config = config)
 
     def init_data(self, config):
-        # Setup data depending on mode and evaluation range.
-        if config.in_range:
-            idx = 'NDX'
-            test_ratio = config.NDX100_test_ratio
-        else:
-            idx = 'YHOO'
-            test_ratio = 0.99
-        # Load raw data.
-        data = pd.read_csv(config.NDX100_data_dir, usecols = [idx]).fillna(-1)
-        self.num = data.shape[0]
+        """Initialise the NDX100 (NGGP) dataset."""
 
-        # Normalise the index values of the raw data. 
-        if self.normalise_data:
-            scaler = preprocessing.MinMaxScaler()
-            data = scaler.fit_transform(data)
-        else:
-            data.to_numpy()
+        # Load in-range or out-of-range data.
+        idx = 'NDX' if self.in_range else 'YHOO'
+        data = pd.read_csv(self.data_dir, usecols = [idx]).fillna(-1)
 
-        if config.in_range:
-            train_set, test_set = train_test_split(data,
-                                                test_size = test_ratio,
-                                                random_state = 42,
-                                                shuffle = False)
+        # Mix-Max normalise the raw data.
+        scaler = preprocessing.MinMaxScaler()
+        data = scaler.fit_transform(data)
+
+        train_set, test_set = train_test_split(data, test_size = self.TEST_RATIO, shuffle = False)
+        if self.in_range:
             if self.mode == 'train':
-                self.data = train_set 
+                self.data = train_set
             elif self.mode == 'eval':
                 self.data = test_set
         else:
-            self.data = data
+            self.data = test_set
+
 
     def __len__(self):
-        return len(self.data) - self.query_num * self.window - self.window
+        """Returns the dataset size."""
+        return len(self.data) - self.QUERY_NUM * self.WINDOW - self.WINDOW
+
 
     def __getitem__(self, idx):
-        inputs = range(idx, idx + self.query_num * self.window, self.window)
+        """Sample a sequence of data with a fixed length (self.QUERY_NUM) and a fixed interval (self.WINDOW).
+        Params
+        ------
+        idx (int): index of the data;
+
+        Returns
+        -------
+        inputs (torch.Tensor):   - size: [self.QUERY_NUM, 1];   - type: torch.float32;
+        labels (torch.Tensor):   - size: [1];                   - type: torch.float32;
+        """
+        inputs = range(idx, idx + self.QUERY_NUM * self.WINDOW, self.WINDOW)
         labels = self.data[inputs]
         inputs = torch.FloatTensor(inputs).unsqueeze(1)
         labels = torch.FloatTensor(labels).squeeze(1)
-
-        # Normalise the data point index.
-        inputs = inputs / self.num
         
         return inputs, labels
-
-        
-
-# if __name__ == '__main__':
-#     config = parse_args()
-#     Loader = nasdaq_data_loader(config = config)
-#     pack = Loader.sample_data()
-#     pdb.set_trace()
