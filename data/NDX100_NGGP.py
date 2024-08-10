@@ -61,7 +61,7 @@ class NDX100_NGGP_Dataset(Dataset):
         idx = 'NDX' if self.in_range else 'YHOO'
         data = pd.read_csv(self.data_dir, usecols = [idx]).fillna(-1)
 
-        # Mix-Max normalise the raw data.
+        # Min-Max normalise the raw data.
         scaler = preprocessing.MinMaxScaler()
         data = scaler.fit_transform(data)
 
