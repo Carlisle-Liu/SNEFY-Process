@@ -13,8 +13,10 @@ class Data_Loader():
         self.SUPPORT_SIZE = 5
 
         # Dataloder parameters.
-        self.mode = config.mode
+        self.mode   = config.mode
         self.device = config.device
+
+        # Setup task-specific dataloader.
         self.init_loader(config = config)
         
 
@@ -31,17 +33,14 @@ class Data_Loader():
         elif config.dataset_name == 'QMUL':
             self.loader = QMUL_Data_Loader(config = config)
 
+
     def sample_data(self):
-        """Sample a batch of data from task-specific dataloader.
-        Returns:
-        --------
-        """
+        """Sample a batch of data from task-specific dataloader."""
         inputs, labels = self.loader.sample_data()
         inputs, labels = inputs.to(self.device), labels.to(self.device)
 
         if self.mode == 'train':
             return inputs, labels
-
         elif self.mode == 'eval':
             idx = np.arange(inputs.shape[0])
             np.random.shuffle(idx)
@@ -54,4 +53,3 @@ class Data_Loader():
             y_query   = labels
 
             return x_supp, y_supp, x_query, y_query
-        # return self.loader.sample_data()
