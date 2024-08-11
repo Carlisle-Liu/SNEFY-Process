@@ -10,7 +10,7 @@ from io_utils import parse_args
 if __name__ == '__main__':
     config = parse_args()
     print(config)
-    setup_seed(config.train_seed)
+    setup_seed(config.seed)
 
     model = model_loader(config = config)
     optimiser = torch.optim.Adam(model.parameters(), lr = 1e-3)
@@ -18,7 +18,6 @@ if __name__ == '__main__':
     if config.train_model:
         model.train(optimiser = optimiser, config = config)
     
-    setup_seed(config.eval_seed)
     config.mode = 'eval'
     config.in_range = True
     model.eval(config = config)

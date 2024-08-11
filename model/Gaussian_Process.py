@@ -7,19 +7,19 @@ class Exact_GP_Model(gpytorch.models.ExactGP):
     def __init__(self, train_x, train_y, likelihood, config):
         super(Exact_GP_Model, self).__init__(train_x, train_y, likelihood)
         self.mean_module = gpytorch.means.ConstantMean()
-        if config.Base_GP_Kernel == 'spectral':
-            self.covar_module = gpytorch.kernels.SpectralMixtureKernel(num_mixtures = config.num_mixture, 
+        if config.GP_kernel == 'spectral':
+            self.covar_module = gpytorch.kernels.SpectralMixtureKernel(num_mixtures = 4, 
                                                                        ard_num_dims = config.data_dim)
-        elif config.Base_GP_Kernel == 'linear':
+        elif config.GP_kernel == 'linear':
             self.covar_module = gpytorch.kernels.LinearKernel()
             self.covar_module._set_variance(1.)
             self.covar_module.raw_variance.requires_grad = False
-        elif config.Base_GP_Kernel == 'RBF':
+        elif config.GP_kernel == 'RBF':
             self.covar_module = gpytorch.kernels.RBFKernel()
-        elif config.Base_GP_Kernel == 'NN_Linear':
+        elif config.GP_kernel == 'nn_linear':
             self.covar_module = NN_Kernel(config = config)
         else:
-            raise TypeError("{} kernel is not supported".format(config.Base_GP_Kernel))
+            raise TypeError("{} kernel is not supported.".format(config.GP_kernel))
         
     def forward(self, x):
         mean_x = self.mean_module(x)

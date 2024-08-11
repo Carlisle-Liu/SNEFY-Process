@@ -18,16 +18,15 @@ class Last_Layer(nn.Module):
     Params:
     -------
     final_layer (str): determines whether to apply identity or scaled cosine activation function
-                       to mimix linear or mixture spectral kernel on the features.
-                       can be changed in "io_utils.py".
+                       to mimic linear or mixture spectral kernel on the features.
     """
     def __init__(self, config):
         super(Last_Layer, self).__init__()
         self.layer = nn.Sequential()
 
-        if config.final_layer == 'linear':
+        if config.SN_final_layer == 'linear':
             self.layer.append(nn.Identity())
-        elif config.final_layer == 'spectral_mixture':
+        elif config.SN_final_layer == 'spectral':
             self.layer.append(ScaledCos(config.data_dim))
 
     def forward(self, x):
@@ -46,9 +45,9 @@ class MLP(nn.Module):
         )
 
         # Final activation function based on the model.
-        if config.model_name == 'SP':
+        if config.model == 'SP':
             self.model.append(Last_Layer(config))
-        elif config.model_name == 'DKT':
+        elif config.model == 'DKT':
             self.model.append(nn.ReLU())
         
     def forward(self, x):
@@ -69,9 +68,9 @@ class Conv3(nn.Module):
         )
 
         # Final activation function based on the model.
-        if config.model_name == 'SP':
+        if config.model == 'SP':
             self.model.append(Last_Layer(config))
-        elif config.model_name == 'DKT':
+        elif config.model == 'DKT':
             self.model.append(nn.ReLU())
     
     def forward(self, x):

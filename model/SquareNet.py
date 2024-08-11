@@ -12,14 +12,12 @@ class SquareNet(torch.nn.Module):
     def __init__(self, config):
         super().__init__()
         self.a = torch.nn.Parameter(torch.Tensor([0.5]))
-        #self.sigma_fun = snake
-        #self.kernel_fun = snake_kernel
         self.Vmap = torch.nn.Linear(config.SN_dim_latent, config.SN_dim_out, bias=False)
         torch.nn.init.normal_(self.Vmap.weight, 0, np.sqrt(1.0 / config.SN_dim_latent))
         self.Wmap = torch.nn.Linear(config.data_dim, config.SN_dim_latent, bias=True)
         torch.nn.init.normal_(self.Wmap.weight, 0, 1.)
         self.Wmap.bias = torch.nn.Parameter(torch.ones_like(self.Wmap.bias))
-        self.noise_var = torch.tensor(config.Noise_Var)
+        self.noise_var = torch.tensor(config.SN_noise_var)
         self.mode = config.mode
         self.device = config.device
 

@@ -246,8 +246,8 @@ class NN_Kernel(gpytorch.kernels.Kernel):
     def __init__(self, config):
         super(NN_Kernel, self).__init__()
         # Kernel attributes.
-        self.DIM_LATENT = 16
-        self.DIM_OUTPUT = 16
+        self.DIM_LATENT = 500
+        self.DIM_OUTPUT = 500
 
         # Kernel parameter.
         self.dim_input  = config.data_dim
@@ -258,7 +258,8 @@ class NN_Kernel(gpytorch.kernels.Kernel):
             nn.Linear(self.DIM_LATENT, self.DIM_OUTPUT),
             # Following NGGP's implementation of using ReLU() activation in the last layer, but it doesn't work
             # However, Sigmoid() and Tanh() activation function works amazingly.
-            nn.ReLU(),
+            # nn.ReLU(),
+            nn.Tanh()
         )
 
     def forward(self, x1, x2, diag = False, last_dim_is_batch = False, full_covar = True, **params):

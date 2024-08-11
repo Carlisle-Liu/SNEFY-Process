@@ -1,0 +1,198 @@
+import numpy as np
+import torch
+import gpytorch
+import os
+import pdb
+
+# from torch.utils.tensorboard import SummaryWriter
+from tqdm import tqdm
+import matplotlib.pyplot as plt
+
+from model.Gaussian_Process import Exact_GP_Model
+from model.Backbone import MLP, Conv3
+from data.Dataloader import Data_Loader
+from utility.utility import squared_error
+
+
+class NGGP(torch.nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.config = config
+        self.device = config.device
+        self.Init_GP_Model()
+        self.Init_Backbone()
+        self.init_ckpt_dir()
+
+
+    def Init_Backbone(self):
+        if self.config.dataset_name in ['QMUL']:
+            self.Backbone = Conv3(config = self.config)
+        elif self.config.dataset_name in ['sines', 'NDX100', 'EEG', 'NDX100_NGGP']:
+            self.Backbone = MLP(config = self.config)
+    
+
+    def Init_GP_Model(self):
+        self.base_likelihood = gpytorch.likelihoods.GaussianLikelihood()
+
+        batch_size = self.config.train_batch_size
+
+        # Setup the batch size for out-of-range evaluation of QMUL dataset.
+        if self.config.in_range == False and self.config.dataset_name in ['QMUL']:
+            batch_size = 10
+
+        train_x = torch.ones(batch_size, self.config.data_dim)
+        train_y = torch.ones(batch_size)
+
+        self.Base_GP_Model = Exact_GP_Model(train_x = train_x,
+                                            train_y = train_y,
+                                            likelihood = self.base_likelihood,
+                                            config = self.config)
+        
+    def setup_mode(self, mode):
+        if mode == 'train':
+            self.Base_GP_Model.train(), self.Backbone.train()
+        elif mode == 'eval':
+            self.Base_GP_Model.eval(), self.Backbone.eval()
+        else:
+            raise TypeError("{} mode is not supported in SNEFY Process.".format(mode))
+        self.to(self.device)
+
+
+    def init_ckpt_dir(self):
+        ckpt_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
+
+        dataset_subdir = os.path.join("./experiment", self.config.dataset_name)
+        if not os.path.exists(dataset_subdir):
+            os.makedirs(dataset_subdir)
+
+        while os.path.exists(ckpt_dir) and self.config.train_model:
+            decision = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
+            if decision == 'OW':
+                break
+            else:
+                ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
+        self.ckpt_dir = ckpt_dir
+
+
+    def train(self, optimiser, config):
+        self.setup_mode('train')
+        data_loader = Data_Loader(config = config)
+        
+        nll_list = list()
+        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
+
+        pbar = tqdm(range(config.iter_train))
+        pbar.set_description("DKT - Training")
+        for epoch in pbar:
+            optimiser.zero_grad()
+            ## Sample a batch of training data.
+            inputs, labels = data_loader.sample_data()
+
+            ## Obtain inputs' latent representations.
+            z = self.Backbone(inputs)
+
+            ## Compute GP's posterior predictive distribution.
+            self.Base_GP_Model.set_train_data(inputs = z, targets = labels)  
+            GP_pred = self.Base_GP_Model(z)
+
+            ## Compute NLL from GP and SP.
+            loss = - mll(GP_pred, self.Base_GP_Model.train_targets)
+
+            loss.backward()
+            optimiser.step()
+            pbar.set_postfix({'NLL': round(loss.item(), 3),
+                              'Noise': round(self.Base_GP_Model.likelihood.noise.item(), 3)})
+
+            if config.plot_train:
+                nll_list.append(loss.item())
+                if (epoch % 1000) == 0:
+                    plt.plot(nll_list)
+                    plt.savefig('nll_' + str(epoch).zfill(4) + '.png')
+                    plt.close()
+
+        self.save_checkpoint()
+            
+    def eval(self, config):
+        # setup_seed(config.eval_seed)
+        self.load_checkpoint()
+        self.setup_mode('eval')
+        data_loader = Data_Loader(config = config)
+
+        criterion = torch.nn.MSELoss()
+        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
+
+        mse_list_0 = list()
+        mse_list_1 = list()
+        mse_list_2 = list()
+        nll_list = list()
+        pbar = tqdm(range(config.iter_test))
+        if config.in_range:
+            pbar.set_description("DKT - Testing (In-Range)")
+        else:
+            pbar.set_description("DKT - Testing (Out-of-Range)")
+        for epoch in pbar:
+            x_support, y_support, x_query, y_query = data_loader.sample_data()
+
+            ## Update the GP's support data.
+            z_support = self.Backbone(x_support).detach()
+            self.Base_GP_Model.train()
+            self.Base_GP_Model.set_train_data(inputs=z_support, targets=y_support, strict=False)  
+            self.Base_GP_Model.eval()
+
+            ## Obtain inputs' latent representations
+            z_query = self.Backbone(x_query).detach()
+
+            ## Compute GP's posterior predictive distribution.
+            GP_pred = self.Base_GP_Model(z_query)
+
+
+            ## Compute Mean Squared Error.
+            mse_list_2.append(criterion(torch.mean(GP_pred.rsample(torch.Size([10000]))),
+                                        y_query).item())
+            
+            mse_list_1.append(torch.mean(squared_error(GP_pred.rsample(torch.Size([10000])),
+                                                       y_query)).item())
+            
+            mse_list_0.append(criterion(GP_pred.mean, y_query).item())
+
+            ## Compute NLL from GP and SP.
+            nll = - mll(self.Base_GP_Model(z_query), y_query)
+            nll_list.append(nll.item())
+
+        
+        if config.in_range:
+            print("----------------------------------------------------------------------------")
+            print("Average In-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
+            print("Average In-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
+            print("Average In-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
+            print("Average In-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+            print("----------------------------------------------------------------------------")
+        else:
+            print("----------------------------------------------------------------------------")
+            print("Average Out-of-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
+            print("Average Out-of-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
+            print("Average Out-of-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
+            print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+            print("----------------------------------------------------------------------------")
+
+
+
+    def save_checkpoint(self):
+        gp_state_dict         = self.Base_GP_Model.state_dict()
+        likelihood_state_dict = self.base_likelihood.state_dict()
+        nn_state_dict         = self.Backbone.state_dict()
+
+        torch.save({'gp': gp_state_dict, 
+                    'likelihood': likelihood_state_dict, 
+                    'net': nn_state_dict}, 
+                    f = self.ckpt_dir)
+        
+    def load_checkpoint(self):
+        ckpt = torch.load(self.ckpt_dir)
+
+        self.Base_GP_Model.load_state_dict(ckpt['gp'])
+        self.base_likelihood.load_state_dict(ckpt['likelihood'])
+        self.Backbone.load_state_dict(ckpt['net'])
+
+
+

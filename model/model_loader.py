@@ -3,7 +3,7 @@ from model.DKT import DKT
 
 
 def model_loader(config):
-    if config.model_name == 'SP':
+    if config.model == 'SP':
         return ExactSPModel(config = config)
-    elif config.model_name == 'DKT':
+    elif config.model == 'DKT':
         return DKT(config = config)
