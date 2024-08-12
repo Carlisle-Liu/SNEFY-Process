@@ -16,7 +16,7 @@ def parse_args():
 
 
     ## Dataset Params
-    parser.add_argument("--dataset_name",      type = str,    default = "EEG",   choices = ['sines', 'NDX100', 'EEG', 'QMUL', 'NDX100_NGGP', 'EEG_NGGP'])
+    parser.add_argument("--dataset_name",      type = str,    default = "EEG",   choices = ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'QMUL'])
     parser.add_argument("--train_batch_size",  type = int,    default = 10)
     parser.add_argument("--test_batch_size",   type = int,    default = 10)
     parser.add_argument("--support_size",      type = int,    default = 5)
@@ -28,7 +28,7 @@ def parse_args():
     
     
     ## Training parameters.
-    parser.add_argument("--seed",          type = int,    default = 0,       help = "Random seed for model reproducibility.")
+    parser.add_argument("--seed",          type = int,    default = 7,       help = "Random seed for model reproducibility.")
     parser.add_argument("--device",        type = str,    default = "cuda",    choices = ["cpu", "cuda"])
     parser.add_argument("--mode",          type = str,    default = "train",  choices = ["train", "eval"])
     parser.add_argument("--train_model",   action = "store_true",    help = "whether to train a new model.")
