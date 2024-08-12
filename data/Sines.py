@@ -17,8 +17,8 @@ class Sine_Data_Loader():
         self.NOISE_VAR  = 0.1
 
         # Dataset parameters.
-        self.noise_type = config.sines_noise_type
-        self.batch_size = 10 if config.mode == 'train' else 200
+        self.dataset_name = config.dataset_name
+        self.batch_size   = 10 if config.mode == 'train' else 200
 
     def sample_data(self):
         """Sample a batch of data.
@@ -38,9 +38,9 @@ class Sine_Data_Loader():
         noises    = np.random.normal(loc = 0.0, scale = self.NOISE_VAR, size = self.batch_size)
 
         # Compute the [homogeneous / heteregeneous] noise corrupted labels corresponding to the sampled inputs.
-        if self.noise_type == "homogeneous":
+        if self.dataset_name == "sines":
             y = amplitude * np.sin(x - phase) + noises
-        elif self.noise_type == "heterogeneous":
+        elif self.dataset_name == "mixed_noise_sines":
             y = amplitude * np.sin(x + phase) + np.abs(x + phase) * noises
 
         x = torch.tensor(x, dtype = torch.float).unsqueeze(1)

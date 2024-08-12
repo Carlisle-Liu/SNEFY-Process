@@ -2,7 +2,6 @@ from data.NDX100 import NDX100_Data_Loader
 from data.Sines import Sine_Data_Loader
 from data.EEG import EEG_Data_Loader
 from data.QMUL import QMUL_Data_Loader
-from data.NDX100_NGGP import NDX100_NGGP_Data_Loader
 
 import numpy as np
 
@@ -24,9 +23,7 @@ class Data_Loader():
         """Setup the task-specific dataloader."""
         if config.dataset_name == 'NDX100':
             self.loader = NDX100_Data_Loader(config = config)
-        elif config.dataset_name == 'NDX100_NGGP':
-            self.loader = NDX100_NGGP_Data_Loader(config = config)
-        elif config.dataset_name == 'sines':
+        elif config.dataset_name == 'sines' or config.dataset_name == 'mixed_noise_sines':
             self.loader = Sine_Data_Loader(config = config)
         elif config.dataset_name == 'EEG':
             self.loader = EEG_Data_Loader(config = config)
