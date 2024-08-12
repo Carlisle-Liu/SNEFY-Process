@@ -27,7 +27,7 @@ class DKT(torch.nn.Module):
     def Init_Backbone(self):
         if self.config.dataset_name in ['QMUL']:
             self.Backbone = Conv3(config = self.config)
-        elif self.config.dataset_name in ['sines', 'NDX100', 'EEG', 'NDX100_NGGP', 'EEG_NGGP']:
+        elif self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
             self.Backbone = MLP(config = self.config)
     
 
