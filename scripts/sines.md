@@ -23,13 +23,13 @@ python main.py \
 --model DKT \
 --GP_kernel spectral \
 --dataset_name sines \
---iter_train 10000 \
+--iter_train 50000 \
 --data_dim 40 \
 --exp_name DKT_spectral \
 --train_model
 ```
 
-**RBF Kernel** (DKT w/ RBF kernel requires extra training iterations to converge.)
+**RBF Kernel**
 ```
 python main.py \
 --model DKT \
@@ -47,7 +47,7 @@ python main.py \
 --model DKT \
 --GP_kernel nn_linear \
 --dataset_name sines \
---iter_train 10000 \
+--iter_train 50000 \
 --data_dim 40 \
 --exp_name DKT_nn_linear \
 --train_model
