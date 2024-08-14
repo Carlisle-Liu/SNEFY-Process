@@ -47,7 +47,7 @@ class MLP(nn.Module):
         # Final activation function based on the model.
         if config.model == 'SP':
             self.model.append(Last_Layer(config))
-        elif config.model == 'DKT':
+        else:
             self.model.append(nn.ReLU())
         
     def forward(self, x):
@@ -70,7 +70,7 @@ class Conv3(nn.Module):
         # Final activation function based on the model.
         if config.model == 'SP':
             self.model.append(Last_Layer(config))
-        elif config.model == 'DKT':
+        else:
             self.model.append(nn.ReLU())
     
     def forward(self, x):
