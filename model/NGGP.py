@@ -138,6 +138,8 @@ class NGGP(torch.nn.Module):
         criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
+        SAMPLE_NUM = 100
+
         mse_list_0 = list()
         mse_list_1 = list()
         mse_list_2 = list()
@@ -173,20 +175,20 @@ class NGGP(torch.nn.Module):
                                              torch.zeros(y_query.size(0), 1).to(y_query))
             y_query = y_query.squeeze()
 
-            NGGP_mean = self.cnf(GP_pred.mean.unsqueeze(1), z_query, reverse = True)
-            NGGP_mean = NGGP_mean.squeeze()
+            NGGP_pred_sampled = self.cnf(GP_pred.rsample(torch.Size([SAMPLE_NUM])).reshape(x_query.shape[0] * SAMPLE_NUM, 1),
+                                         z_query.repeat(SAMPLE_NUM, 1), reverse = True)
+            NGGP_pred_mean = self.cnf(GP_pred.mean.unsqueeze(1), z_query, reverse = True)
 
-            mse_1 = criterion(NGGP_mean, y_query)
+            mse_1 = torch.mean(criterion(NGGP_pred_sampled, y_query_old.unsqueeze(1).repeat(SAMPLE_NUM, 1)))
 
-            mse_2 = criterion(GP_pred.mean, y_query)
-
+            mse_2 = criterion(NGGP_pred_mean.squeeze(), y_query_old)
 
             ## Compute Mean Squared Error.
             mse_list_2.append(mse_2.item())
             
             mse_list_1.append(mse_1.item())
             
-            mse_list_0.append(criterion(GP_pred.mean, y_query_old).item())
+            mse_list_0.append(criterion(GP_pred.mean, y_query).item())
 
             ## Compute NLL from GP and SP.
             nll = - mll(self.Base_GP_Model(z_query), y_query) + torch.mean(delta_log_py.squeeze())
