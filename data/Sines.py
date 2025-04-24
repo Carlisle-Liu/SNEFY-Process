@@ -14,7 +14,7 @@ class Sine_Data_Loader():
         self.AMP        = [0.1, 5.0]
         self.PHASE      = [0.0, np.pi]
         self.DOMAIN     = [-5, 5] if config.in_range else [-5, 10]
-        self.NOISE_VAR  = 0.1
+        self.NOISE_STD  = 0.1
 
         # Dataset parameters.
         self.dataset_name = config.dataset_name
@@ -35,7 +35,7 @@ class Sine_Data_Loader():
         x         = np.random.uniform(self.DOMAIN[0], self.DOMAIN[1], size = self.batch_size)
 
         # Sample batch_size number additive Gaussian noises.
-        noises    = np.random.normal(loc = 0.0, scale = self.NOISE_VAR, size = self.batch_size)
+        noises    = np.random.normal(loc = 0.0, scale = self.NOISE_STD, size = self.batch_size)
 
         # Compute the [homogeneous / heteregeneous] noise corrupted labels corresponding to the sampled inputs.
         if self.dataset_name == "sines":
