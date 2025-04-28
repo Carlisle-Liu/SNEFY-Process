@@ -18,8 +18,8 @@ if __name__ == '__main__':
     if config.train_model:
         model.train(optimiser = optimiser, config = config)
     
-    config.mode = 'eval'
-    config.in_range = True
+    model.config.mode = 'eval'
+    model.config.in_range = True
     model.eval(config = config)
     config.in_range = False
     model.eval(config = config)

@@ -12,7 +12,7 @@ class Data_Loader():
         self.SUPPORT_SIZE = 5
 
         # Dataloder parameters.
-        self.mode   = config.mode
+        self.mode   = "eval" if config.mode in ["eval", "valid"] else "train"
         self.device = config.device
 
         # Setup task-specific dataloader.
