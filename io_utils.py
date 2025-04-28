@@ -36,6 +36,8 @@ def parse_args():
     parser.add_argument("--train_model",       action = "store_true",                  help = "whether to train a new model.")
     parser.add_argument("--exp_name",          type = str,    default = "SP",          help = "File name to save the model weight.")
     parser.add_argument("--valid_int",         type = int,    default = 500,           help = "Validation interval")
+    parser.add_argument("--weight_decay",      type = float,  default = 1e-5,          help = "Weight decay featured in optimiser.")
+
 
     ## Dataset parameters.
     parser.add_argument("--QMUL_data_dir",     type = str,    default = "../Projects//SNEFY_Process/clean/dataset/QMUL/images")

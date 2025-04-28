@@ -13,7 +13,7 @@ if __name__ == '__main__':
     setup_seed(config.seed)
 
     model = model_loader(config = config)
-    optimiser = torch.optim.Adam(model.parameters(), lr = 1e-3)
+    optimiser = torch.optim.Adam(model.parameters(), lr = 1e-3, weight_decay = config.weight_decay)
 
     if config.train_model:
         model.train(optimiser = optimiser, config = config)
