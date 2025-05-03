@@ -118,7 +118,8 @@ class ExactSPModel(torch.nn.Module):
             else:
                 exp_dir = os.path.join("./experiment", self.config.dataset_name, new_exp_name)
         
-        os.makedirs(exp_dir)
+        if not os.path.exists(exp_dir):
+            os.makedirs(exp_dir)
         self.exp_dir = exp_dir
 
         # dataset_subdir = os.path.join("./experiment", self.config.dataset_name)
@@ -313,16 +314,10 @@ class ExactSPModel(torch.nn.Module):
         nn_state_dict         = self.Backbone.state_dict()
         square_dict           = self.SquareNet.state_dict()
 
-        # torch.save({'gp': gp_state_dict, 
-        #             'likelihood': likelihood_state_dict, 
-        #             'net': nn_state_dict, 
-        #             'square': square_dict}, 
-        #             f = self.ckpt_dir)
-
         if name is not None:
             model_name = os.path.join(self.exp_dir, name)
         else:
-            model_name = os.path.join(self.exp_dir, self.config.model_name)
+            model_name = os.path.join(self.exp_dir, self.config.exp_name)
 
         torch.save({'gp': gp_state_dict, 
                     'likelihood': likelihood_state_dict, 
@@ -331,9 +326,16 @@ class ExactSPModel(torch.nn.Module):
                     f = model_name)
 
 
-        
     def load_checkpoint(self):
-        ckpt = torch.load(self.ckpt_dir)
+        """
+        Load model checkpoint from the corresponding experiment directory.
+        """
+        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+            name_post_fix = '_best_id' if self.config.in_range else '_best_ood'
+        elif self.config.dataset_name in ['QMUL']:
+            name_post_fix = '_best'
+        
+        ckpt = torch.load(os.path.join(self.exp_dir, self.config.exp_name + name_post_fix))
 
         self.Base_GP_Model.load_state_dict(ckpt['gp'])
         self.base_likelihood.load_state_dict(ckpt['likelihood'])
