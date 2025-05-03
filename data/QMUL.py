@@ -67,7 +67,7 @@ class QMUL_Dataset(Dataset):
             self.data = TRAIN_PERSON
             if self.in_range == False:
                 self.QUERY_NUM = 10
-        elif self.mode == 'eval':
+        elif self.mode == 'eval' or self.mode == 'valid':
             self.data = TEST_PERSON
 
     def __len__(self):
@@ -87,12 +87,12 @@ class QMUL_Dataset(Dataset):
         """
 
         # Sample a smooth head trajectory.
-        amp = np.random.uniform(-3, 3)
-        phase = np.random.uniform(-5, 5)
+        amp     = np.random.uniform(-3, 3)
+        phase   = np.random.uniform(-5, 5)
 
-        idx = np.arange(self.QUERY_NUM)
-        wave = amp * np.sin(phase + idx)
-        angles = idx * 10
+        idx     = np.arange(self.QUERY_NUM)
+        wave    = amp * np.sin(phase + idx)
+        angles  = idx * 10
         pitches = np.ndarray.round((wave + 3) * 10 + 60, -1)
         pitches = pitches.astype(np.int64)
 
