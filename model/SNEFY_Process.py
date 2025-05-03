@@ -99,10 +99,17 @@ class ExactSPModel(torch.nn.Module):
         # self.ckpt_dir = ckpt_dir
 
         if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
-            exp_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
+            exp_dir = os.path.join("./experiment", 
+                                   self.config.dataset_name, 
+                                   self.config.model, 
+                                   self.config.exp_name)
         elif self.config.dataset_name in ['QMUL']:
-            sub_dir_name = "id" if self.config.in_range else "ood"
-            exp_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name, sub_dir_name)
+            sub_dir_name = "in_d" if self.config.in_range else "out_d"
+            exp_dir = os.path.join("./experiment", 
+                                   self.config.dataset_name, 
+                                   self.config.model, 
+                                   self.config.exp_name, 
+                                   sub_dir_name)
 
         while os.path.exists(exp_dir) and self.config.train_model:
             new_exp_name = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
