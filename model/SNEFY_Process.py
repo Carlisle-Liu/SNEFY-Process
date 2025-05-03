@@ -61,7 +61,7 @@ class ExactSPModel(torch.nn.Module):
                 "best_id_epoch": 0,
                 "best_ood_epoch": 0
             }
-        elif config.dataset_name in ['QMUL']:
+        elif self.config.dataset_name in ['QMUL']:
             self.results = {
                 "best_nll": np.inf,
                 "best_epoch": 0,
@@ -100,7 +100,7 @@ class ExactSPModel(torch.nn.Module):
 
         if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
             exp_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
-        elif config.dataset_name in ['QMUL']:
+        elif self.config.dataset_name in ['QMUL']:
             sub_dir_name = "id" if self.config.in_range else "ood"
             exp_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name, sub_dir_name)
 
