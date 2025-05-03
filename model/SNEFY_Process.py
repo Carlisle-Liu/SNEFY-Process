@@ -216,7 +216,7 @@ class ExactSPModel(torch.nn.Module):
         elif self.config.dataset_name in ['QMUL']:
             # In-distribution and out-of-distribution experiments on QMUL dataset are independent.
             cur_nll = self.evaluate()
-            if cur_id_nll < self.results["best_nll"]:
+            if cur_nll < self.results["best_nll"]:
                 self.results["best_nll"] = cur_nll
                 self.results["best_epoch"] = epoch
                 self.save_checkpoint(name = self.config.exp_name + "_best")
