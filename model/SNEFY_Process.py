@@ -206,15 +206,15 @@ class ExactSPModel(torch.nn.Module):
                 self.save_checkpoint(name = self.config.exp_name + "_best_ood")
             
             self.config.in_range = True
-        elif config.dataset_name in ['QMUL']:
-            # Training and evaluation in QMUL dataset is independent.
+        elif self.config.dataset_name in ['QMUL']:
+            # In-distribution and out-of-distribution experiments on QMUL dataset are independent.
             cur_nll = self.evaluate()
             if cur_id_nll < self.results["best_nll"]:
                 self.results["best_nll"] = cur_nll
                 self.results["best_epoch"] = epoch
                 self.save_checkpoint(name = self.config.exp_name + "_best")
         else:
-            raise NameError("Evaluation on [{}] dataset is not supported.".format(config.dataset_name))
+            raise NameError("Evaluation on [{}] dataset is not supported.".format(self.config.dataset_name))
         
         self.setup_mode('train')
 
