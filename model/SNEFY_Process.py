@@ -34,7 +34,7 @@ class ExactSPModel(torch.nn.Module):
     def Init_Backbone(self):
         if self.config.dataset_name in ['QMUL']:
             self.Backbone = Conv3(config = self.config)
-        elif self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+        elif self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
             self.Backbone = MLP(config = self.config)
 
     def Init_GP_Model(self):
@@ -54,7 +54,7 @@ class ExactSPModel(torch.nn.Module):
 
 
     def init_valid_log(self):
-        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
             self.results = {
                 "best_id_nll": np.inf,
                 "best_ood_nll": np.inf,
@@ -91,7 +91,7 @@ class ExactSPModel(torch.nn.Module):
         ./experiment/QMUL/[model]/[exp_name]/[in_d / out_d]/....
         """
         # Only QMUL has independent experiments on in-distribution and out-of-distribution data.
-        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
             exp_dir = os.path.join("./experiment", 
                                    self.config.dataset_name, 
                                    self.config.model, 
@@ -174,10 +174,9 @@ class ExactSPModel(torch.nn.Module):
 
         self.save_checkpoint()
 
-        
 
     def validate(self, epoch):
-        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
             # Train on only in-distribution data, and evaluate on both in-distribution and out-of-distribution data.
             cur_id_nll = self.evaluate(require_results = True)
             if cur_id_nll < self.results["best_id_nll"]:
@@ -208,7 +207,7 @@ class ExactSPModel(torch.nn.Module):
             
     def evaluate(self, model_name = None, require_results = False):
         self.config.mode = "eval"
-        
+
         if model_name:
             self.load_checkpoint(model_name = model_name)
         
@@ -302,7 +301,7 @@ class ExactSPModel(torch.nn.Module):
         if model_name:
             ckpt = torch.load(os.path.join(self.exp_dir, model_name))
         else:
-            if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+            if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
                 name_post_fix = '_best_id' if self.config.in_range else '_best_ood'
             elif self.config.dataset_name in ['QMUL']:
                 name_post_fix = '_best'

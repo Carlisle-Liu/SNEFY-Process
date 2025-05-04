@@ -19,7 +19,7 @@ if __name__ == '__main__':
         model.train(optimiser = optimiser, config = config)
 
 
-    if config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+    if config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
         model.config.in_range = True
         model.evaluate(model_name = config.exp_name)
         config.in_range = False

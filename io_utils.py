@@ -18,7 +18,7 @@ def parse_args():
 
 
     ## Dataset Params
-    parser.add_argument("--dataset_name",      type = str,    default = "EEG",         choices = ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'QMUL'])
+    parser.add_argument("--dataset_name",      type = str,    default = "EEG",         choices = ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power', 'QMUL'])
     parser.add_argument("--train_batch_size",  type = int,    default = 10)
     parser.add_argument("--test_batch_size",   type = int,    default = 10)
     parser.add_argument("--support_size",      type = int,    default = 5)
