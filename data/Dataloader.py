@@ -2,6 +2,7 @@ from data.NDX100 import NDX100_Data_Loader
 from data.Sines import Sine_Data_Loader
 from data.EEG import EEG_Data_Loader
 from data.QMUL import QMUL_Data_Loader
+from data.Power import Power_Data_Loader
 
 import numpy as np
 
@@ -27,6 +28,8 @@ class Data_Loader():
             self.loader = Sine_Data_Loader(config = config)
         elif config.dataset_name == 'EEG':
             self.loader = EEG_Data_Loader(config = config)
+        elif config.dataset_name == 'Power':
+            self.loader = Power_Data_Loader(config = config)
         elif config.dataset_name == 'QMUL':
             self.loader = QMUL_Data_Loader(config = config)
 
