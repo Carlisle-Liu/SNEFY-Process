@@ -81,23 +81,16 @@ class ExactSPModel(torch.nn.Module):
         self.to(self.device)
 
 
-
-
     def create_exp_dir(self):
-        # ckpt_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
+        """
+        Create an experiment directory with the following format.
+        ./experiment/[dataset_name]/[model]/[exp_name]/....
 
-        # dataset_subdir = os.path.join("./experiment", self.config.dataset_name)
-        # if not os.path.exists(dataset_subdir):
-        #     os.makedirs(dataset_subdir)
-
-        # while os.path.exists(ckpt_dir) and self.config.train_model:
-        #     decision = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
-        #     if decision == 'OW':
-        #         break
-        #     else:
-        #         ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
-        # self.ckpt_dir = ckpt_dir
-
+        For QMUL dataset, the experiment directory is further split into in-distribution (in_d) 
+        and out-of-distribution (out_d) sub-directories.
+        ./experiment/QMUL/[model]/[exp_name]/[in_d / out_d]/....
+        """
+        # Only QMUL has independent experiments on in-distribution and out-of-distribution data.
         if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
             exp_dir = os.path.join("./experiment", 
                                    self.config.dataset_name, 
@@ -111,6 +104,7 @@ class ExactSPModel(torch.nn.Module):
                                    self.config.exp_name, 
                                    sub_dir_name)
 
+        # If the directory already exists, prompt to re-name / abort the experiment.
         while os.path.exists(exp_dir) and self.config.train_model:
             new_exp_name = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
             if new_exp_name == 'OW':
@@ -118,21 +112,11 @@ class ExactSPModel(torch.nn.Module):
             else:
                 exp_dir = os.path.join("./experiment", self.config.dataset_name, new_exp_name)
         
+        # Create experiment directory if it does not yet exist.
         if not os.path.exists(exp_dir):
             os.makedirs(exp_dir)
         self.exp_dir = exp_dir
 
-        # dataset_subdir = os.path.join("./experiment", self.config.dataset_name)
-        # if not os.path.exists(dataset_subdir):
-        #     os.makedirs(dataset_subdir)
-
-        # while os.path.exists(ckpt_dir) and self.config.train_model:
-        #     decision = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
-        #     if decision == 'OW':
-        #         break
-        #     else:
-        #         ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
-        # self.ckpt_dir = ckpt_dir
 
 
     def expectation(self, GP_pred, feature, num_samples = 10000, h = None, hargs = []):
@@ -150,7 +134,6 @@ class ExactSPModel(torch.nn.Module):
 
 
     def train(self, optimiser, config):
-        # setup_seed(config.train_seed)
         self.init_valid_log()
 
         self.setup_mode('train')
