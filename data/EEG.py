@@ -68,11 +68,14 @@ class EEG_Dataset(Dataset):
         data = scaler.fit_transform(data)
         
         # Choose the train or validation set based on the mode.
-        train_set, test_set = train_test_split(data, test_size = self.TEST_RATIO, shuffle = False)
-        if self.mode == 'eval':
-            self.data = test_set
-        elif self.mode == 'train':
-            self.data = train_set
+        if self.in_range:
+            train_set, test_set = train_test_split(data, test_size = self.TEST_RATIO, shuffle = False)
+            if self.mode == 'eval':
+                self.data = test_set
+            elif self.mode == 'train':
+                self.data = train_set
+        else:
+            self.data = data
 
 
     def __len__(self):

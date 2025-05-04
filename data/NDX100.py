@@ -7,7 +7,9 @@ from torch.utils.data import Dataset, DataLoader
 
 
 class NDX100_Data_Loader():
-    """NDX100 (NGGP) Dataloader."""
+    """
+    NDX100 Dataloader.
+    """
     def __init__(self, config):
         # Dataloader attributes.
         self.BATCH_SIZE = 1
@@ -21,11 +23,12 @@ class NDX100_Data_Loader():
                                            shuffle    = True))
         
     def sample_data(self):
-        """Sample a batch of data.
+        """
+        Sample a batch of data.
+
         Returns:
-        --------
-        inputs (torch.Tensor):   -size: [10, 1];   -type: torch.float32;
-        labels (torch.Tensor):   -size: [10];      -type: torch.float32;
+            torch.Tensor (inputs):   -size: [10, 1];   -type: torch.float32;
+            torch.Tensor (labels):   -size: [10];      -type: torch.float32;
         """
         try:
             inputs, labels = next(self.data_loader)
@@ -41,8 +44,13 @@ class NDX100_Data_Loader():
 
 
 class NDX100_Dataset(Dataset):
-    "NDX100 (NGGP) Dataset."
+    """
+    NDX100 Dataset.
+    """
     def __init__(self, config):
+        """
+        Initialise the NDX100 dataset.
+        """
         # Dataset attributes.
         self.WINDOW     = 10
         self.QUERY_NUM  = 10
@@ -55,8 +63,9 @@ class NDX100_Dataset(Dataset):
         self.init_data(config = config)
 
     def init_data(self, config):
-        """Initialise the NDX100 (NGGP) dataset."""
-
+        """
+        Load the raw data.
+        """
         # Load in-range or out-of-range data.
         idx = 'NDX' if self.in_range else 'YHOO'
         data = pd.read_csv(self.data_dir, usecols = [idx]).fillna(-1)
@@ -65,31 +74,34 @@ class NDX100_Dataset(Dataset):
         scaler = preprocessing.MinMaxScaler()
         data = scaler.fit_transform(data)
 
-        train_set, test_set = train_test_split(data, test_size = self.TEST_RATIO, shuffle = False)
         if self.in_range:
+            train_set, test_set = train_test_split(data, test_size = self.TEST_RATIO, shuffle = False)
             if self.mode == 'train':
                 self.data = train_set
             elif self.mode == 'eval':
                 self.data = test_set
         else:
-            self.data = test_set
+            self.data = data
 
 
     def __len__(self):
-        """Returns the dataset size."""
+        """
+        Returns:
+            int: size of the dataset.
+        """
         return len(self.data) - self.QUERY_NUM * self.WINDOW - self.WINDOW
 
 
     def __getitem__(self, idx):
-        """Sample a sequence of data with a fixed length (self.QUERY_NUM) and a fixed interval (self.WINDOW).
-        Params
-        ------
-        idx (int): index of the data;
+        """
+        Sample a sequence of data with a fixed length (self.QUERY_NUM) and a fixed interval (self.WINDOW).
 
-        Returns
-        -------
-        inputs (torch.Tensor):   - size: [self.QUERY_NUM, 1];   - type: torch.float32;
-        labels (torch.Tensor):   - size: [1];                   - type: torch.float32;
+        Args:
+            int (idx): index of the data.
+
+        Returns:
+            torch.Tensor (inputs):   - size: [self.QUERY_NUM, 1];   - type: torch.float32.
+            torch.Tensor (labels):   - size: [self.QUERY_NUM];      - type: torch.float32.
         """
         inputs = range(idx, idx + self.QUERY_NUM * self.WINDOW, self.WINDOW)
         labels = self.data[inputs]
