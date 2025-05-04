@@ -1,5 +1,5 @@
 import torch
-import pdb
+import os
 from utility.utility import setup_seed
 
 from model.SNEFY_Process import ExactSPModel, VariationalSPModel
@@ -17,12 +17,17 @@ if __name__ == '__main__':
 
     if config.train_model:
         model.train(optimiser = optimiser, config = config)
-    
-    model.config.mode = 'eval'
-    model.config.in_range = True
-    model.eval(config = config)
-    config.in_range = False
-    model.eval(config = config)
+
+
+    if config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+        model.config.in_range = True
+        model.evaluate(model_name = config.exp_name)
+        config.in_range = False
+        model.evaluate(model_name = config.exp_name)
+    else:
+        model.evaluate(model_name = config.exp_name)
+
+
 
     # if config.train_model == True:
     #     model.train(config = config)

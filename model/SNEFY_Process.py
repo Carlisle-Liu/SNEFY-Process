@@ -153,8 +153,6 @@ class ExactSPModel(torch.nn.Module):
             z = self.Backbone(inputs)
 
             ## Compute GP's posterior predictive distribution.
-            # if epoch % self.config.valid_int == 0 or epoch % self.config.valid_int == 1:
-            #     pdb.set_trace()
             self.Base_GP_Model.set_train_data(inputs = z, targets = labels, strict = False)  
             GP_pred = self.Base_GP_Model(z)
 
@@ -179,40 +177,40 @@ class ExactSPModel(torch.nn.Module):
         
 
     def validate(self, epoch):
-        self.config.mode = "valid"
-
         if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
             # Train on only in-distribution data, and evaluate on both in-distribution and out-of-distribution data.
-            cur_id_nll = self.evaluate()
+            cur_id_nll = self.evaluate(require_results = True)
             if cur_id_nll < self.results["best_id_nll"]:
                 self.results["best_id_nll"] = cur_id_nll
                 self.results["best_id_epoch"] = epoch
-                self.save_checkpoint(name = self.config.exp_name + "_best_id")
+                self.save_checkpoint(model_name = self.config.exp_name + "_best_id")
 
             self.config.in_range = False
-            cur_ood_nll = self.evaluate()
+            cur_ood_nll = self.evaluate(require_results = True)
             if cur_ood_nll < self.results["best_ood_nll"]:
                 self.results["best_ood_nll"] = cur_ood_nll
                 self.results["best_ood_epoch"] = epoch
-                self.save_checkpoint(name = self.config.exp_name + "_best_ood")
+                self.save_checkpoint(model_name = self.config.exp_name + "_best_ood")
             
             self.config.in_range = True
         elif self.config.dataset_name in ['QMUL']:
             # In-distribution and out-of-distribution experiments on QMUL dataset are independent.
-            cur_nll = self.evaluate()
+            cur_nll = self.evaluate(require_results = True)
             if cur_nll < self.results["best_nll"]:
                 self.results["best_nll"] = cur_nll
                 self.results["best_epoch"] = epoch
-                self.save_checkpoint(name = self.config.exp_name + "_best")
+                self.save_checkpoint(model_name = self.config.exp_name + "_best")
         else:
             raise NameError("Evaluation on [{}] dataset is not supported.".format(self.config.dataset_name))
         
         self.setup_mode('train')
 
             
-    def evaluate(self):
-        if self.config.mode == "eval":
-            self.load_checkpoint()
+    def evaluate(self, model_name = None, require_results = False):
+        self.config.mode = "eval"
+        
+        if model_name:
+            self.load_checkpoint(model_name = model_name)
         
         self.setup_mode('eval')
         test_data_loader = Data_Loader(config = self.config)
@@ -220,17 +218,12 @@ class ExactSPModel(torch.nn.Module):
         criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
-        mse_list_0 = list()
-        mse_list_1 = list()
-        mse_list_2 = list()
+        # mse_list_0 = list()
+        # mse_list_1 = list()
+        # mse_list_2 = list()
         nll_list = list()
         pbar = tqdm(range(self.config.iter_test), mininterval = 1)
-        # if self.config.in_range:
-        #     pbar.set_description("SNEFY Process - Testing (In-Range)")
-        # else:
-        #     pbar.set_description("SNEFY Process - Testing (Out-of-Range)")
-
-        pbar.set_description("SNEFY Process - Evaluation ({})".format("In-Range" if self.config.in_range \
+        pbar.set_description("SNEFY Process - Evaluation ({})".format("In-Range" if self.config.in_range
                                                                       else "Out-of-Range"))
 
         for epoch in pbar:
@@ -266,59 +259,54 @@ class ExactSPModel(torch.nn.Module):
             nll = nll_g + nll_s
             nll_list.append(nll.item())
 
-        
-        # if config.in_range:
-        #     print("----------------------------------------------------------------------------")
-        #     # print("Average In-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
-        #     # print("Average In-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
-        #     # print("Average In-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
-        #     print("Average In-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
-        #     print("----------------------------------------------------------------------------")
-        # else:
-        #     print("----------------------------------------------------------------------------")
-        #     # print("Average Out-of-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
-        #     # print("Average Out-of-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
-        #     # print("Average Out-of-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
-        #     print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
-        #     print("----------------------------------------------------------------------------")
-
         print("-------------------------------------------------------------------------------------")
         print("Average {} NLL: ".format("In-Range" if self.config.in_range else "Out-of-Range") + 
                                         str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
         print("-------------------------------------------------------------------------------------")
 
-        if self.config.mode == 'valid':
+        if require_results:
             return np.mean(nll_list)
 
 
-    def save_checkpoint(self, name = None):
+    def save_checkpoint(self, model_name = None):
+        """
+        Save the model to the corresponding experiment directory.
+
+        Args:
+            str (model_name): save the checkpoint with [model_name] if provided.
+        """
         gp_state_dict         = self.Base_GP_Model.state_dict()
         likelihood_state_dict = self.base_likelihood.state_dict()
         nn_state_dict         = self.Backbone.state_dict()
         square_dict           = self.SquareNet.state_dict()
 
-        if name is not None:
-            model_name = os.path.join(self.exp_dir, name)
+        if model_name is not None:
+            model_path = os.path.join(self.exp_dir, model_name)
         else:
-            model_name = os.path.join(self.exp_dir, self.config.exp_name)
+            model_path = os.path.join(self.exp_dir, self.config.exp_name)
 
         torch.save({'gp': gp_state_dict, 
                     'likelihood': likelihood_state_dict, 
                     'net': nn_state_dict, 
                     'square': square_dict}, 
-                    f = model_name)
+                    f = model_path)
 
 
-    def load_checkpoint(self):
+    def load_checkpoint(self, model_name = None):
         """
         Load model checkpoint from the corresponding experiment directory.
+
+        Args:
+            str (model_name): load the checkpoint with [model_name] if provided.
         """
-        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
-            name_post_fix = '_best_id' if self.config.in_range else '_best_ood'
-        elif self.config.dataset_name in ['QMUL']:
-            name_post_fix = '_best'
-        
-        ckpt = torch.load(os.path.join(self.exp_dir, self.config.exp_name + name_post_fix))
+        if model_name:
+            ckpt = torch.load(os.path.join(self.exp_dir, model_name))
+        else:
+            if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+                name_post_fix = '_best_id' if self.config.in_range else '_best_ood'
+            elif self.config.dataset_name in ['QMUL']:
+                name_post_fix = '_best'
+            ckpt = torch.load(os.path.join(self.exp_dir, self.config.exp_name + name_post_fix))
 
         self.Base_GP_Model.load_state_dict(ckpt['gp'])
         self.base_likelihood.load_state_dict(ckpt['likelihood'])
