@@ -38,17 +38,20 @@ class MLP(nn.Module):
     def __init__(self, config):
         super(MLP, self).__init__()
 
-        self.model = nn.Sequential(
-            nn.Linear(1, config.data_dim),
-            nn.ReLU(),
-            nn.Linear(config.data_dim, config.data_dim)
-        )
-
-        # Final activation function based on the model.
-        if config.model == 'SP':
-            self.model.append(Last_Layer(config))
+        if config.Backbone == 'None':
+            self.model = nn.Sequential(nn.Identity())
         else:
-            self.model.append(nn.ReLU())
+            self.model = nn.Sequential(
+                nn.Linear(1, config.data_dim),
+                nn.ReLU(),
+                nn.Linear(config.data_dim, config.data_dim)
+            )
+
+            # Final activation function based on the model.
+            if config.model == 'SP':
+                self.model.append(Last_Layer(config))
+            else:
+                self.model.append(nn.ReLU())
         
     def forward(self, x):
         return self.model(x)

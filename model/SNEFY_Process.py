@@ -167,7 +167,7 @@ class ExactSPModel(torch.nn.Module):
             pbar.set_postfix({'NLL_G': round(nll_g.item(), 3),
                               'NLL_S': round(nll_s.item(), 3),
                               'Noise': round(self.Base_GP_Model.likelihood.noise.item(), 3)}, 
-                              refresh = False)
+                             refresh = False)
             
             if epoch % self.config.valid_int == 0:
                 self.validate(epoch = epoch)
@@ -231,7 +231,7 @@ class ExactSPModel(torch.nn.Module):
             ## Update the GP's support data.
             z_support = self.Backbone(x_support).detach()
             self.Base_GP_Model.train()
-            self.Base_GP_Model.set_train_data(inputs=z_support, targets=y_support, strict=False)  
+            self.Base_GP_Model.set_train_data(inputs = z_support, targets = y_support, strict = False)  
             self.Base_GP_Model.eval()
 
             ## Obtain inputs' latent representations

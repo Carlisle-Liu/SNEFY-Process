@@ -3,6 +3,7 @@ import torch
 import gpytorch
 import os
 import pdb
+import shutil
 
 # from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
@@ -27,13 +28,14 @@ class NGGP(torch.nn.Module):
         self.Init_GP_Model()
         self.Init_Backbone()
         self.Setup_CNF(config = config)
-        self.init_ckpt_dir()
+        # self.init_ckpt_dir()
+        self.create_exp_dir()
 
 
     def Init_Backbone(self):
         if self.config.dataset_name in ['QMUL']:
             self.Backbone = Conv3(config = self.config)
-        elif self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG']:
+        elif self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
             self.Backbone = MLP(config = self.config)
     
 
@@ -43,7 +45,7 @@ class NGGP(torch.nn.Module):
         batch_size = self.config.train_batch_size
 
         # Setup the batch size for out-of-range evaluation of QMUL dataset.
-        if self.config.in_range == False and self.config.dataset_name in ['QMUL']:
+        if self.config.in_range is False and self.config.dataset_name in ['QMUL']:
             batch_size = 10
 
         train_x = torch.ones(batch_size, self.config.data_dim)
@@ -71,20 +73,56 @@ class NGGP(torch.nn.Module):
         self.to(self.device)
 
 
-    def init_ckpt_dir(self):
-        ckpt_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
+    def create_exp_dir(self):
+        """
+        Create an experiment directory with the following format.
+        ./experiment/[dataset_name]/[model]/[exp_name]/....
 
-        dataset_subdir = os.path.join("./experiment", self.config.dataset_name)
-        if not os.path.exists(dataset_subdir):
-            os.makedirs(dataset_subdir)
+        For QMUL dataset, the experiment directory is further split into in-distribution (in_d) 
+        and out-of-distribution (out_d) sub-directories.
+        ./experiment/QMUL/[model]/[exp_name]/[in_d / out_d]/....
+        """
+        # Only QMUL has independent experiments on in-distribution and out-of-distribution data.
+        if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
+            exp_dir = os.path.join("./experiment", 
+                                   self.config.dataset_name, 
+                                   self.config.model, 
+                                   self.config.exp_name)
+        elif self.config.dataset_name in ['QMUL']:
+            sub_dir_name = "in_d" if self.config.in_range else "out_d"
+            exp_dir = os.path.join("./experiment", 
+                                   self.config.dataset_name, 
+                                   self.config.model, 
+                                   self.config.exp_name, 
+                                   sub_dir_name)
 
-        while os.path.exists(ckpt_dir) and self.config.train_model:
-            decision = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
-            if decision == 'OW':
-                break
+        # If the directory already exists, prompt to re-name / abort the experiment.
+        while os.path.exists(exp_dir) and self.config.train_model:
+            new_exp_name = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
+            if new_exp_name == 'OW':
+                shutil.rmtree(exp_dir)
             else:
-                ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
-        self.ckpt_dir = ckpt_dir
+                exp_dir = os.path.join("./experiment", self.config.dataset_name, new_exp_name)
+        
+        # Create experiment directory if it does not yet exist.
+        if not os.path.exists(exp_dir):
+            os.makedirs(exp_dir)
+        self.exp_dir = exp_dir
+
+    # def init_ckpt_dir(self):
+    #     ckpt_dir = os.path.join("./experiment", self.config.dataset_name, self.config.exp_name)
+
+    #     dataset_subdir = os.path.join("./experiment", self.config.dataset_name)
+    #     if not os.path.exists(dataset_subdir):
+    #         os.makedirs(dataset_subdir)
+
+    #     while os.path.exists(ckpt_dir) and self.config.train_model:
+    #         decision = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
+    #         if decision == 'OW':
+    #             break
+    #         else:
+    #             ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
+    #     self.ckpt_dir = ckpt_dir
 
 
     def train(self, optimiser, config):
@@ -129,11 +167,15 @@ class NGGP(torch.nn.Module):
 
         self.save_checkpoint()
             
-    def eval(self, config):
+    def evaluate(self, model_name = None, require_results = False):
         # setup_seed(config.eval_seed)
-        self.load_checkpoint()
+        self.config.mode = "eval"
+
+        if model_name:
+            self.load_checkpoint(model_name = model_name)
+
         self.setup_mode('eval')
-        data_loader = Data_Loader(config = config)
+        data_loader = Data_Loader(config = self.config)
 
         criterion = torch.nn.MSELoss()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
@@ -144,8 +186,8 @@ class NGGP(torch.nn.Module):
         mse_list_1 = list()
         mse_list_2 = list()
         nll_list = list()
-        pbar = tqdm(range(config.iter_test))
-        if config.in_range:
+        pbar = tqdm(range(self.config.iter_test))
+        if self.config.in_range:
             pbar.set_description("NGGP - Testing (In-Range)")
         else:
             pbar.set_description("NGGP - Testing (Out-of-Range)")
@@ -175,57 +217,104 @@ class NGGP(torch.nn.Module):
                                              torch.zeros(y_query.size(0), 1).to(y_query))
             y_query = y_query.squeeze()
 
-            NGGP_pred_sampled = self.cnf(GP_pred.rsample(torch.Size([SAMPLE_NUM])).reshape(x_query.shape[0] * SAMPLE_NUM, 1),
-                                         z_query.repeat(SAMPLE_NUM, 1), reverse = True)
-            NGGP_pred_mean = self.cnf(GP_pred.mean.unsqueeze(1), z_query, reverse = True)
+            # NGGP_pred_sampled = self.cnf(GP_pred.rsample(torch.Size([SAMPLE_NUM])).reshape(x_query.shape[0] * SAMPLE_NUM, 1),
+            #                              z_query.repeat(SAMPLE_NUM, 1), reverse = True)
+            # NGGP_pred_mean = self.cnf(GP_pred.mean.unsqueeze(1), z_query, reverse = True)
 
-            mse_1 = torch.mean(criterion(NGGP_pred_sampled, y_query_old.unsqueeze(1).repeat(SAMPLE_NUM, 1)))
+            # mse_1 = torch.mean(criterion(NGGP_pred_sampled, y_query_old.unsqueeze(1).repeat(SAMPLE_NUM, 1)))
 
-            mse_2 = criterion(NGGP_pred_mean.squeeze(), y_query_old)
+            # mse_2 = criterion(NGGP_pred_mean.squeeze(), y_query_old)
 
-            ## Compute Mean Squared Error.
-            mse_list_2.append(mse_2.item())
+            # ## Compute Mean Squared Error.
+            # mse_list_2.append(mse_2.item())
             
-            mse_list_1.append(mse_1.item())
+            # mse_list_1.append(mse_1.item())
             
-            mse_list_0.append(criterion(GP_pred.mean, y_query).item())
+            # mse_list_0.append(criterion(GP_pred.mean, y_query).item())
 
             ## Compute NLL from GP and SP.
             nll = - mll(self.Base_GP_Model(z_query), y_query) + torch.mean(delta_log_py.squeeze())
             nll_list.append(nll.item())
 
         
-        if config.in_range:
+        if self.config.in_range:
             print("----------------------------------------------------------------------------")
-            print("Average In-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
-            print("Average In-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
-            print("Average In-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
+            # print("Average In-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
+            # print("Average In-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
+            # print("Average In-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
             print("Average In-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
             print("----------------------------------------------------------------------------")
         else:
             print("----------------------------------------------------------------------------")
-            print("Average Out-of-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
-            print("Average Out-of-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
-            print("Average Out-of-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
+            # print("Average Out-of-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
+            # print("Average Out-of-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
+            # print("Average Out-of-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
             print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
             print("----------------------------------------------------------------------------")
 
 
 
-    def save_checkpoint(self):
+    # def save_checkpoint(self):
+    #     gp_state_dict         = self.Base_GP_Model.state_dict()
+    #     likelihood_state_dict = self.base_likelihood.state_dict()
+    #     nn_state_dict         = self.Backbone.state_dict()
+    #     cnf_state_dict        = self.cnf.state_dict()
+
+    #     torch.save({'gp': gp_state_dict, 
+    #                 'likelihood': likelihood_state_dict, 
+    #                 'net': nn_state_dict,
+    #                 'cnf': cnf_state_dict}, 
+    #                 f = self.ckpt_dir)
+        
+
+    def save_checkpoint(self, model_name = None):
+        """
+        Save the model to the corresponding experiment directory.
+
+        Args:
+            str (model_name): save the checkpoint with [model_name] if provided.
+        """
         gp_state_dict         = self.Base_GP_Model.state_dict()
         likelihood_state_dict = self.base_likelihood.state_dict()
         nn_state_dict         = self.Backbone.state_dict()
         cnf_state_dict        = self.cnf.state_dict()
 
+        if model_name is not None:
+            model_path = os.path.join(self.exp_dir, model_name)
+        else:
+            model_path = os.path.join(self.exp_dir, self.config.exp_name)
+
         torch.save({'gp': gp_state_dict, 
                     'likelihood': likelihood_state_dict, 
                     'net': nn_state_dict,
                     'cnf': cnf_state_dict}, 
-                    f = self.ckpt_dir)
-        
-    def load_checkpoint(self):
-        ckpt = torch.load(self.ckpt_dir)
+                   f = model_path)
+
+
+    # def load_checkpoint(self):
+    #     ckpt = torch.load(self.ckpt_dir)
+
+    #     self.Base_GP_Model.load_state_dict(ckpt['gp'])
+    #     self.base_likelihood.load_state_dict(ckpt['likelihood'])
+    #     self.Backbone.load_state_dict(ckpt['net'])
+    #     self.cnf.load_state_dict(ckpt['cnf'])
+
+
+    def load_checkpoint(self, model_name = None):
+        """
+        Load model checkpoint from the corresponding experiment directory.
+
+        Args:
+            str (model_name): load the checkpoint with [model_name] if provided.
+        """
+        if model_name:
+            ckpt = torch.load(os.path.join(self.exp_dir, model_name))
+        else:
+            if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
+                name_post_fix = '_best_id' if self.config.in_range else '_best_ood'
+            elif self.config.dataset_name in ['QMUL']:
+                name_post_fix = '_best'
+            ckpt = torch.load(os.path.join(self.exp_dir, self.config.exp_name + name_post_fix))
 
         self.Base_GP_Model.load_state_dict(ckpt['gp'])
         self.base_likelihood.load_state_dict(ckpt['likelihood'])
