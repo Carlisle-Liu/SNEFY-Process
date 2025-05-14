@@ -22,14 +22,13 @@ pip install -r requirements.txt
 ## Datasets
 **Sines**~[1] and **Mixed Noise Sines**~[2] datasets are generated on the fly. Please refer to [Sines.py](data/Sines.py) for details.
 
-**NDX100** - The NASDAQ100 Small dataset~[3] can be downloaded from [this link](https://cseweb.ucsd.edu/~yaq007/NASDAQ100_stock_data.html).
+**NDX100** - The NASDAQ100 Small dataset~[3] can be downloaded from [this link](https://cseweb.ucsd.edu/~yaq007/NASDAQ100_stock_data.html). Implementation details of the NDX100 dataloader are included in [NDX100.py](data/NDX100.py).
 
-**EEG** - The EEG Steady-State Visual Evoked Potential Signals can be downloaded from [this link](https://archive.ics.uci.edu/dataset/457/eeg+steady+state+visual+evoked+potential+signals).
+**EEG** - The EEG Steady-State Visual Evoked Potential Signals can be downloaded from [this link](https://archive.ics.uci.edu/dataset/457/eeg+steady+state+visual+evoked+potential+signals). Implementation details of the EEG dataloader are included in [EEG.py](data/EEG.py).
 
-**Power** - The Individual Household Electric Power Consumption dataset can be downloaded from [this link](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption).
+**Power** - The Individual Household Electric Power Consumption dataset can be downloaded from [this link](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption). Implementation of the Power dataloader are included in [NDX100.py](data/NDX100.py).
 
-**QMUL** - The Queen Mary University of London Multiview Face Dataset can be prepared following the instructions in [Github-DKT](https://github.com/BayesWatch/deep-kernel-transfer/tree/master).
-
+**QMUL** - The Queen Mary University of London Multiview Face Dataset can be prepared following the instructions in [Github-DKT](https://github.com/BayesWatch/deep-kernel-transfer/tree/master). Implementation details of the QMUL dataloader are inclided in [NDX100.py](data/NDX100.py).
 
 **The structure of dataset directory is illustrated as follows.**
 ```
@@ -49,17 +48,21 @@ pip install -r requirements.txt
 
 
 
+
+
 ## Train, Test and Evaluate
-To train, test and evaluate the model consecutively, run the following line of code:
+Experimental settings of all \[GFSP / DKT / NGGP\] models included in \[[Train_GSFP.sh](Train_GSFP.sh) / [Train_DKT.sh](Train_DKT.sh) / \]. Training and evaluation of all \[GFSP / DKT / NGGP\] models can be performed by running the following codes:
 ```
-CUDA_VISIBLE_DEVICES=GOU_ID python main_SCVRM.py
+sh Train_GSFP.sh
 ```
 
+```
+sh Train_DKT.sh
+```
 
-## Pretrained Model
-Pretrained model weight can be downloaded from the [<a target="_blank" href="https://drive.google.com/drive/folders/1KIJ6k-cnlCbu8Rxtrln-xbG5Qta444aw?usp=share_link">Google Drive</a>].
-
-
+```
+sh Train_NGGP.sh
+```
 
 
 
