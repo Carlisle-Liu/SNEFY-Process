@@ -26,9 +26,9 @@ pip install -r requirements.txt
 
 **EEG** - The EEG Steady-State Visual Evoked Potential Signals can be downloaded from [this link](https://archive.ics.uci.edu/dataset/457/eeg+steady+state+visual+evoked+potential+signals). Implementation details of the EEG dataloader are included in [EEG.py](data/EEG.py).
 
-**Power** - The Individual Household Electric Power Consumption dataset can be downloaded from [this link](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption). Implementation of the Power dataloader are included in [NDX100.py](data/NDX100.py).
+**Power** - The Individual Household Electric Power Consumption dataset can be downloaded from [this link](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption). Implementation of the Power dataloader are included in [Power.py](data/Power.py).
 
-**QMUL** - The Queen Mary University of London Multiview Face Dataset can be prepared following the instructions in [Github-DKT](https://github.com/BayesWatch/deep-kernel-transfer/tree/master). Implementation details of the QMUL dataloader are inclided in [NDX100.py](data/NDX100.py).
+**QMUL** - The Queen Mary University of London Multiview Face Dataset can be prepared following the instructions in [Github-DKT](https://github.com/BayesWatch/deep-kernel-transfer/tree/master). Implementation details of the QMUL dataloader are inclided in [QMUL.py](data/QMUL.py).
 
 **The structure of dataset directory is illustrated as follows.**
 ```
@@ -45,7 +45,6 @@ pip install -r requirements.txt
 │   │   │   ├── AdamBGrey
 │   │   │   ├── ...
 ```
-
 
 
 ## Train, Test and Evaluate
