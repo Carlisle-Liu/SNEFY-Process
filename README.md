@@ -20,11 +20,33 @@ pip install -r requirements.txt
 
 
 ## Datasets
-Download the training dataset: <a target="_blank" href="https://www.kaggle.com/datasets/balraj98/duts-saliency-detection-dataset">DUTS-TR</a> and the six SOD testing datasets: <a target="_blank" href="https://www.kaggle.com/datasets/balraj98/duts-saliency-detection-dataset">DUTS-TE</a> (same link as DUTS-TR), <a target="_blank" href="http://saliencydetection.net/dut-omron/">DUT-OMRON</a>, <a target="_blank" href="http://cbi.gatech.edu/salobj/">PASCAL-S</a>, <a target="_blank" href="https://www.elderlab.yorku.ca/resources/salient-objects-dataset-sod/">SOD</a>, <a target="_blank" href="https://i.cs.hku.hk/~yzyu/research/deep_saliency.html">HKU-IS</a> and <a target="_blank" href="https://www.cse.cuhk.edu.hk/leojia/projects/hsaliency/dataset.html">ECSSD</a>. The 500 Out-of-Distribution texture images are selected from the <a target="_blank" href="https://www.robots.ox.ac.uk/~vgg/data/dtd/">Describable Texture Dataset (DTD)</a>. To extract the texture image dataset, DTD_Texture_500, run the following code after placing the DTD dataset under the "Dataset" directory:
+**Sines**~[1] and **Mixed Noise Sines**~[2] datasets are generated on the fly. Please refer to [Sines.py](data/Sines.py) for details.
 
+**NDX100** - The NASDAQ100 Small dataset~[3] can be downloaded from [this link](https://cseweb.ucsd.edu/~yaq007/NASDAQ100_stock_data.html).
+
+**EEG** - The EEG Steady-State Visual Evoked Potential Signals can be downloaded from [this link](https://archive.ics.uci.edu/dataset/457/eeg+steady+state+visual+evoked+potential+signals).
+
+**Power** - The Individual Household Electric Power Consumption dataset can be downloaded from [this link](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption).
+
+**QMUL** - The Queen Mary University of London Multiview Face Dataset can be prepared following the instructions in [Github-DKT](https://github.com/BayesWatch/deep-kernel-transfer/tree/master).
+
+
+**The structure of dataset directory is illustrated as follows.**
 ```
-python Dataset/Process_Texture_Dataset.py
+├── dataset
+│   ├── EEG
+│   │   ├── A001SB1_1.csv
+│   │   ├── A003SB1_1.csv
+│   ├── Nasdaq100
+│   │   ├── nasdaq100_padding.csv
+│   ├── Power
+│   │   ├── household_power_consumption.txt
+│   ├── QMUL
+│   │   ├── images
+│   │   │   ├── AdamBGrey
+│   │   │   ├── ...
 ```
+
 
 
 ## Train, Test and Evaluate
@@ -38,41 +60,9 @@ CUDA_VISIBLE_DEVICES=GOU_ID python main_SCVRM.py
 Pretrained model weight can be downloaded from the [<a target="_blank" href="https://drive.google.com/drive/folders/1KIJ6k-cnlCbu8Rxtrln-xbG5Qta444aw?usp=share_link">Google Drive</a>].
 
 
-**The structure of dataset directory is illustrated as below:**
-```
-├── Dataset
-│   ├── DUTS-TR-Train.txt
-│   ├── DUTS-TR-Validation.txt
-│   ├── Train
-│   │   ├── DUTS-TR
-│   │   │   ├── Image
-│   │   │   ├── GT
-│   ├── Test
-│   │   ├── DUTS-TE
-│   │   ├── DUT-OMRON
-│   │   ├── PASCAL-S
-│   │   ├── SOD
-│   │   ├── HKU-IS
-│   │   ├── ECSSD
-│   │   ├── DTD_Texture_500
-```
-The subdirectory structure of the testing dataset follows that of the training dataset.
 
 
 
 
 
 
-
-## <a name="bibtex">Citing SCVRM</a>
-
-```BibTex
-@InProceedings{Liu_2024_CVPR,
-    author    = {Liu, Jiawei and Ye, Changkun and Cui, Ruikai and Barnes, Nick},
-    title     = {Self-Calibrating Vicinal Risk Minimisation for Model Calibration},
-    booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
-    month     = {June},
-    year      = {2024},
-    pages     = {3335-3345}
-}
-```
