@@ -47,7 +47,7 @@ pip install -r requirements.txt
 ```
 
 
-## Train, Test and Evaluate
+## Train and Evaluate
 Experimental settings of all \[GFSP / DKT / NGGP\] models included in \[[Train_GSFP.sh](Train_GSFP.sh) / [Train_DKT.sh](Train_DKT.sh) / [Train_NGGP.sh](Train_NGGP.sh)\]. Training and evaluation of all \[GFSP / DKT / NGGP\] models can be performed by running the following codes:
 ```
 sh Train_GSFP.sh
