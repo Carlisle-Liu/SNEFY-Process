@@ -20,9 +20,9 @@ pip install -r requirements.txt
 
 
 ## Datasets
-**Sines**~[1] and **Mixed Noise Sines**~[2] datasets are generated on the fly. Please refer to [Sines.py](data/Sines.py) for details.
+**Sines** and **Mixed Noise Sines** datasets are generated on the fly. Please refer to [Sines.py](data/Sines.py) for details.
 
-**NDX100** - The NASDAQ100 Small dataset~[3] can be downloaded from [this link](https://cseweb.ucsd.edu/~yaq007/NASDAQ100_stock_data.html). Implementation details of the NDX100 dataloader are included in [NDX100.py](data/NDX100.py).
+**NDX100** - The NASDAQ100 Small dataset can be downloaded from [this link](https://cseweb.ucsd.edu/~yaq007/NASDAQ100_stock_data.html). Implementation details of the NDX100 dataloader are included in [NDX100.py](data/NDX100.py).
 
 **EEG** - The EEG Steady-State Visual Evoked Potential Signals can be downloaded from [this link](https://archive.ics.uci.edu/dataset/457/eeg+steady+state+visual+evoked+potential+signals). Implementation details of the EEG dataloader are included in [EEG.py](data/EEG.py).
 
@@ -60,7 +60,7 @@ sh Train_DKT.sh
 ```
 sh Train_NGGP.sh
 ```
-
+ 
 
 
 
