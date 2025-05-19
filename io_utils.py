@@ -35,8 +35,9 @@ def parse_args():
     parser.add_argument("--mode",              type = str,    default = "train",       choices = ["train", "eval", "valid"])
     parser.add_argument("--train_model",       action = "store_true",                  help = "whether to train a new model.")
     parser.add_argument("--exp_name",          type = str,    default = "SP",          help = "File name to save the model weight.")
-    parser.add_argument("--valid_int",         type = int,    default = 500,           help = "Validation interval")
-    parser.add_argument("--weight_decay",      type = float,  default = 1e-5,          help = "Weight decay featured in optimiser.")
+    parser.add_argument("--valid_int",         type = int,    default = 50000,           help = "Validation interval")
+    parser.add_argument("--weight_decay",      type = float,  default = 0.0,          help = "Weight decay featured in optimiser.")
+    parser.add_argument("--overwrite",         action = "store_true",                  help = "Overwrite the experiment directory if already exists.")
 
 
     ## Dataset parameters.
