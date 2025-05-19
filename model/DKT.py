@@ -85,6 +85,9 @@ class DKT(torch.nn.Module):
 
         # If the directory already exists, prompt to re-name / abort the experiment.
         while os.path.exists(exp_dir) and self.config.train_model:
+            if self.config.overwrite:
+                shutil.rmtree(exp_dir)
+                break
             new_exp_name = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
             if new_exp_name == 'OW':
                 shutil.rmtree(exp_dir)
@@ -113,6 +116,8 @@ class DKT(torch.nn.Module):
 
 
     def train(self, optimiser, config):
+        self.config.mode = "train"
+
         self.setup_mode('train')
         data_loader = Data_Loader(config = config)
         
@@ -151,7 +156,7 @@ class DKT(torch.nn.Module):
 
         self.save_checkpoint()
             
-    def evaluate(self, model_name = None, require_results = False):
+    def evaluate(self, model_name = None, require_results = False, loop_results = False):
         # setup_seed(config.eval_seed)
         self.config.mode = "eval"
 
@@ -204,6 +209,9 @@ class DKT(torch.nn.Module):
             ## Compute NLL from GP and SP.
             nll = - mll(self.Base_GP_Model(z_query), y_query)
             nll_list.append(nll.item())
+
+        if loop_results:
+            return nll_list
 
         
         if self.config.in_range:

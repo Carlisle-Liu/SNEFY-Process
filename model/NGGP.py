@@ -98,6 +98,9 @@ class NGGP(torch.nn.Module):
 
         # If the directory already exists, prompt to re-name / abort the experiment.
         while os.path.exists(exp_dir) and self.config.train_model:
+            if self.config.overwrite:
+                shutil.rmtree(exp_dir)
+                break
             new_exp_name = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
             if new_exp_name == 'OW':
                 shutil.rmtree(exp_dir)
@@ -126,13 +129,15 @@ class NGGP(torch.nn.Module):
 
 
     def train(self, optimiser, config):
+        self.config.mode = "train"
+
         self.setup_mode('train')
         data_loader = Data_Loader(config = config)
         
         nll_list = list()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
-        pbar = tqdm(range(config.iter_train))
+        pbar = tqdm(range(config.iter_train), mininterval = 1)
         pbar.set_description("NGGP - Training")
         for epoch in pbar:
             optimiser.zero_grad()
@@ -167,7 +172,7 @@ class NGGP(torch.nn.Module):
 
         self.save_checkpoint()
             
-    def evaluate(self, model_name = None, require_results = False):
+    def evaluate(self, model_name = None, require_results = False, loop_results = False):
         # setup_seed(config.eval_seed)
         self.config.mode = "eval"
 
@@ -186,7 +191,7 @@ class NGGP(torch.nn.Module):
         mse_list_1 = list()
         mse_list_2 = list()
         nll_list = list()
-        pbar = tqdm(range(self.config.iter_test))
+        pbar = tqdm(range(self.config.iter_test), mininterval = 1)
         if self.config.in_range:
             pbar.set_description("NGGP - Testing (In-Range)")
         else:
@@ -235,7 +240,6 @@ class NGGP(torch.nn.Module):
             ## Compute NLL from GP and SP.
             nll = - mll(self.Base_GP_Model(z_query), y_query) + torch.mean(delta_log_py.squeeze())
             nll_list.append(nll.item())
-
         
         if self.config.in_range:
             print("----------------------------------------------------------------------------")
@@ -251,6 +255,9 @@ class NGGP(torch.nn.Module):
             # print("Average Out-of-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
             print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
             print("----------------------------------------------------------------------------")
+
+        if loop_results:
+            return nll_list
 
 
 

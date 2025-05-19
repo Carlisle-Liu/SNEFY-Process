@@ -58,8 +58,10 @@ class ExactSPModel(torch.nn.Module):
             self.results = {
                 "best_id_nll": np.inf,
                 "best_ood_nll": np.inf,
+                "best_balanced_nll": np.inf,
                 "best_id_epoch": 0,
-                "best_ood_epoch": 0
+                "best_ood_epoch": 0,
+                "best_balanced_epoch": 0
             }
         elif self.config.dataset_name in ['QMUL']:
             self.results = {
@@ -105,7 +107,11 @@ class ExactSPModel(torch.nn.Module):
                                    sub_dir_name)
 
         # If the directory already exists, prompt to re-name / abort the experiment.
+
         while os.path.exists(exp_dir) and self.config.train_model:
+            if self.config.overwrite:
+                shutil.rmtree(exp_dir)
+                break
             new_exp_name = str(input("\nCheckpoint already exists. Type [OW] to overwrite, or [NEW_EXP_NAME] to rename.\n"))
             if new_exp_name == 'OW':
                 shutil.rmtree(exp_dir)
@@ -134,6 +140,7 @@ class ExactSPModel(torch.nn.Module):
 
 
     def train(self, optimiser, config):
+        self.config.mode = "train"
         self.init_valid_log()
 
         self.setup_mode('train')
@@ -183,15 +190,21 @@ class ExactSPModel(torch.nn.Module):
                 self.results["best_id_nll"] = cur_id_nll
                 self.results["best_id_epoch"] = epoch
                 self.save_checkpoint(model_name = self.config.exp_name + "_best_id")
-
             self.config.in_range = False
+
             cur_ood_nll = self.evaluate(require_results = True)
             if cur_ood_nll < self.results["best_ood_nll"]:
                 self.results["best_ood_nll"] = cur_ood_nll
                 self.results["best_ood_epoch"] = epoch
                 self.save_checkpoint(model_name = self.config.exp_name + "_best_ood")
-            
             self.config.in_range = True
+
+            cur_balanced_nll = cur_id_nll + cur_ood_nll
+            if cur_balanced_nll < self.results["best_balanced_nll"]:
+                self.results["best_balanced_nll"] = cur_balanced_nll
+                self.results["best_balanced_epoch"] = epoch
+                self.save_checkpoint(model_name = self.config.exp_name + "_best_balanced")
+
         elif self.config.dataset_name in ['QMUL']:
             # In-distribution and out-of-distribution experiments on QMUL dataset are independent.
             cur_nll = self.evaluate(require_results = True)
@@ -205,7 +218,7 @@ class ExactSPModel(torch.nn.Module):
         self.setup_mode('train')
 
             
-    def evaluate(self, model_name = None, require_results = False):
+    def evaluate(self, model_name = None, require_results = False, loop_results = False):
         self.config.mode = "eval"
 
         if model_name:
@@ -265,6 +278,9 @@ class ExactSPModel(torch.nn.Module):
 
         if require_results:
             return np.mean(nll_list)
+
+        if loop_results:
+            return nll_list
 
 
     def save_checkpoint(self, model_name = None):
@@ -486,6 +502,7 @@ class VariationalSPModel(torch.nn.Module):
             else:
                 ckpt_dir = os.path.join("./experiment", self.config.dataset_name, decision)
         self.ckpt_dir = ckpt_dir
+
 
     def train(self, optimiser, config):
         # setup_seed(config.train_seed)
