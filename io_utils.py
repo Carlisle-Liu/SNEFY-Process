@@ -47,6 +47,15 @@ def parse_args():
     parser.add_argument("--Power_data_dir",    type = str,    default = "./dataset/Power/household_power_consumption.txt")
 
 
+    ## Weights & Biases logging.
+    parser.add_argument("--use_wandb",      action = "store_true",                  help = "Track the run with Weights & Biases.")
+    parser.add_argument("--wandb_project",  type = str,    default = "SNEFY-Process", help = "W&B project name.")
+    parser.add_argument("--wandb_entity",   type = str,    default = None,          help = "W&B entity (team/user); defaults to your logged-in entity.")
+    parser.add_argument("--wandb_mode",     type = str,    default = "online",      choices = ["online", "offline", "disabled"], help = "W&B logging mode.")
+    parser.add_argument("--wandb_run_name", type = str,    default = None,          help = "Explicit W&B run name; defaults to model_dataset_exp_seed.")
+    parser.add_argument("--wandb_log_int",  type = int,    default = 1,             help = "Log training metrics to W&B every N iterations.")
+
+
     # Variational SP Params
     parser.add_argument("--iter_varpost",      type = int,    default = 200, help = "Number of iterations of for solving variational inference")
     #TODO: https://stackoverflow.com/questions/44561722/why-in-argparse-a-true-is-always-true

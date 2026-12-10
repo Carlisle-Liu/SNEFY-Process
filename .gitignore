@@ -2,3 +2,9 @@
 # (EEG and Nasdaq100 are already tracked upstream and left as-is.)
 /dataset/Power/
 /dataset/QMUL/
+
+# Weights & Biases local run logs — keep local.
+/wandb/
+
+# Seed-sweep experiment outputs (checkpoints) — keep local.
+/experiment/**/seed_sweep_*/

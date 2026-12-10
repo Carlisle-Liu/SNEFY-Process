@@ -13,6 +13,7 @@ from model.Gaussian_Process import Exact_GP_Model
 from model.Backbone import MLP, Conv3
 from data.Dataloader import Data_Loader
 from utility.utility import squared_error
+from utility.wandb_utils import wandb_log, wandb_summary, is_bad
 
 from CNF_lib.layers.cnf import CNFC
 from CNF_lib.layers.ode_func import ODEfuncC
@@ -137,6 +138,9 @@ class NGGP(torch.nn.Module):
         nll_list = list()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
+        nan_step = None  # First iteration at which the loss became NaN/Inf.
+        log_int = max(1, getattr(self.config, "wandb_log_int", 1))
+
         pbar = tqdm(range(config.iter_train), mininterval = 1)
         pbar.set_description("NGGP - Training")
         for epoch in pbar:
@@ -151,24 +155,43 @@ class NGGP(torch.nn.Module):
             y = y.squeeze()
 
             ## Compute GP's posterior predictive distribution.
-            self.Base_GP_Model.set_train_data(inputs = z, targets = y)  
+            self.Base_GP_Model.set_train_data(inputs = z, targets = y)
             GP_pred = self.Base_GP_Model(z)
 
             ## Compute NLL from GP and SP.
-            loss = - mll(GP_pred, self.Base_GP_Model.train_targets) + torch.mean(delta_log_py)
+            delta_log_py_mean = torch.mean(delta_log_py)
+            loss = - mll(GP_pred, self.Base_GP_Model.train_targets) + delta_log_py_mean
 
             loss.backward()
             optimiser.step()
-            pbar.set_postfix({'NLL': round(loss.item(), 3),
-                              'log_p': round(torch.mean(delta_log_py).item(), 3),
-                              'Noise': round(self.Base_GP_Model.likelihood.noise.item(), 3)})
+
+            noise = self.Base_GP_Model.likelihood.noise.item()
+            loss_val = loss.item()
+            pbar.set_postfix({'NLL': round(loss_val, 3),
+                              'log_p': round(delta_log_py_mean.item(), 3),
+                              'Noise': round(noise, 3)})
+
+            if nan_step is None and is_bad(loss_val):
+                nan_step = epoch
+                wandb_summary(self.config, {"train/nan_detected": True,
+                                            "train/nan_first_step": epoch})
+
+            if epoch % log_int == 0 or is_bad(loss_val):
+                wandb_log(self.config,
+                          {"train/loss": loss_val,
+                           "train/delta_log_py": delta_log_py_mean.item(),
+                           "train/gp_noise": noise},
+                          step = epoch)
 
             if config.plot_train:
-                nll_list.append(loss.item())
+                nll_list.append(loss_val)
                 if (epoch % 1000) == 0:
                     plt.plot(nll_list)
                     plt.savefig('nll_' + str(epoch).zfill(4) + '.png')
                     plt.close()
+
+        if nan_step is None:
+            wandb_summary(self.config, {"train/nan_detected": False})
 
         self.save_checkpoint()
             
@@ -241,19 +264,20 @@ class NGGP(torch.nn.Module):
             nll = - mll(self.Base_GP_Model(z_query), y_query) + torch.mean(delta_log_py.squeeze())
             nll_list.append(nll.item())
         
+        mean_nll = np.mean(nll_list)
+        std_nll = np.std(nll_list)
+        tag = "in_range" if self.config.in_range else "out_range"
+        wandb_summary(self.config,
+                      {"eval/{}_nll_mean".format(tag): mean_nll,
+                       "eval/{}_nll_std".format(tag): std_nll})
+
         if self.config.in_range:
             print("----------------------------------------------------------------------------")
-            # print("Average In-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
-            # print("Average In-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
-            # print("Average In-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
-            print("Average In-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+            print("Average In-Range NLL: " + str(mean_nll) + " +- " + str(std_nll))
             print("----------------------------------------------------------------------------")
         else:
             print("----------------------------------------------------------------------------")
-            # print("Average Out-of-Range MSE (GP): " + str(np.mean(mse_list_0)) + " +- " + str(np.std(mse_list_0)))
-            # print("Average Out-of-Range MSE (SPv1): " + str(np.mean(mse_list_1)) + " +- " + str(np.std(mse_list_1)))
-            # print("Average Out-of-Range MSE (SPv2): " + str(np.mean(mse_list_2)) + " +- " + str(np.std(mse_list_2)))
-            print("Average Out-of-Range NLL: " + str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+            print("Average Out-of-Range NLL: " + str(mean_nll) + " +- " + str(std_nll))
             print("----------------------------------------------------------------------------")
 
         if loop_results:

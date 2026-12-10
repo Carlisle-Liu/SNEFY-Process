@@ -16,6 +16,7 @@ from model.SquareNet import SquareNet
 from data.Dataloader import Data_Loader
 from utility.utility import squared_error, gaussian_log_likelihood
 from model.kernel import snake, snake_kernel
+from utility.wandb_utils import wandb_log, wandb_summary, is_bad
 
 #torch.autograd.detect_anomaly(True)
 #torch.autograd.set_detect_anomaly(True)
@@ -149,6 +150,9 @@ class ExactSPModel(torch.nn.Module):
         nll_list = list()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
+        nan_step = None  # First iteration at which the loss became NaN/Inf.
+        log_int = max(1, getattr(self.config, "wandb_log_int", 1))
+
         pbar = tqdm(range(1, self.config.iter_train + 1), mininterval = 1)
         pbar.set_description("SNEFY Process - Training")
         for epoch in pbar:
@@ -160,7 +164,7 @@ class ExactSPModel(torch.nn.Module):
             z = self.Backbone(inputs)
 
             ## Compute GP's posterior predictive distribution.
-            self.Base_GP_Model.set_train_data(inputs = z, targets = labels, strict = False)  
+            self.Base_GP_Model.set_train_data(inputs = z, targets = labels, strict = False)
             GP_pred = self.Base_GP_Model(z)
 
             ## Compute NLL from GP and SP.
@@ -171,13 +175,33 @@ class ExactSPModel(torch.nn.Module):
 
             loss.backward()
             optimiser.step()
+
+            noise = self.Base_GP_Model.likelihood.noise.item()
+            loss_val = loss.item()
             pbar.set_postfix({'NLL_G': round(nll_g.item(), 3),
                               'NLL_S': round(nll_s.item(), 3),
-                              'Noise': round(self.Base_GP_Model.likelihood.noise.item(), 3)}, 
+                              'Noise': round(noise, 3)},
                              refresh = False)
-            
+
+            # Record the first iteration where training diverged (NaN/Inf loss).
+            if nan_step is None and is_bad(loss_val):
+                nan_step = epoch
+                wandb_summary(self.config, {"train/nan_detected": True,
+                                            "train/nan_first_step": epoch})
+
+            if epoch % log_int == 0 or is_bad(loss_val):
+                wandb_log(self.config,
+                          {"train/loss": loss_val,
+                           "train/nll_g": nll_g.item(),
+                           "train/nll_s": nll_s.item(),
+                           "train/gp_noise": noise},
+                          step = epoch)
+
             if epoch % self.config.valid_int == 0:
                 self.validate(epoch = epoch)
+
+        if nan_step is None:
+            wandb_summary(self.config, {"train/nan_detected": False})
 
         self.save_checkpoint()
 
@@ -205,6 +229,12 @@ class ExactSPModel(torch.nn.Module):
                 self.results["best_balanced_epoch"] = epoch
                 self.save_checkpoint(model_name = self.config.exp_name + "_best_balanced")
 
+            wandb_log(self.config,
+                      {"val/id_nll": cur_id_nll,
+                       "val/ood_nll": cur_ood_nll,
+                       "val/balanced_nll": cur_balanced_nll},
+                      step = epoch)
+
         elif self.config.dataset_name in ['QMUL']:
             # In-distribution and out-of-distribution experiments on QMUL dataset are independent.
             cur_nll = self.evaluate(require_results = True)
@@ -212,6 +242,8 @@ class ExactSPModel(torch.nn.Module):
                 self.results["best_nll"] = cur_nll
                 self.results["best_epoch"] = epoch
                 self.save_checkpoint(model_name = self.config.exp_name + "_best")
+
+            wandb_log(self.config, {"val/nll": cur_nll}, step = epoch)
         else:
             raise NameError("Evaluation on [{}] dataset is not supported.".format(self.config.dataset_name))
         
@@ -271,13 +303,22 @@ class ExactSPModel(torch.nn.Module):
             nll = nll_g + nll_s
             nll_list.append(nll.item())
 
+        mean_nll = np.mean(nll_list)
+        std_nll = np.std(nll_list)
         print("-------------------------------------------------------------------------------------")
-        print("Average {} NLL: ".format("In-Range" if self.config.in_range else "Out-of-Range") + 
-                                        str(np.mean(nll_list)) + " +- " + str(np.std(nll_list)))
+        print("Average {} NLL: ".format("In-Range" if self.config.in_range else "Out-of-Range") +
+                                        str(mean_nll) + " +- " + str(std_nll))
         print("-------------------------------------------------------------------------------------")
 
+        # Record the final (standalone) evaluation as run summary values.
+        if not require_results and not loop_results:
+            tag = "in_range" if self.config.in_range else "out_range"
+            wandb_summary(self.config,
+                          {"eval/{}_nll_mean".format(tag): mean_nll,
+                           "eval/{}_nll_std".format(tag): std_nll})
+
         if require_results:
-            return np.mean(nll_list)
+            return mean_nll
 
         if loop_results:
             return nll_list

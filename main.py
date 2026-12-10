@@ -5,12 +5,14 @@ from utility.utility import setup_seed
 from model.SNEFY_Process import ExactSPModel, VariationalSPModel
 from model.model_loader import model_loader
 from io_utils import parse_args
+from utility.wandb_utils import init_wandb, finish_wandb
 
 
 if __name__ == '__main__':
     config = parse_args()
     print(config)
     setup_seed(config.seed)
+    init_wandb(config)
 
     model = model_loader(config = config)
     optimiser = torch.optim.Adam(model.parameters(), lr = 1e-3, weight_decay = config.weight_decay)
@@ -26,6 +28,8 @@ if __name__ == '__main__':
         model.evaluate(model_name = config.exp_name)
     else:
         model.evaluate(model_name = config.exp_name)
+
+    finish_wandb(config)
 
 
 
