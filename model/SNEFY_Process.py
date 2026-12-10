@@ -257,6 +257,13 @@ class ExactSPModel(torch.nn.Module):
 
 
     def validate(self, epoch):
+        # Use a lighter eval budget during periodic validation (if configured),
+        # so monitoring does not dominate training time.
+        orig_iter_test = self.config.iter_test
+        vit = getattr(self.config, "valid_iter_test", 0)
+        if vit and vit > 0:
+            self.config.iter_test = vit
+
         if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
             # Train on only in-distribution data, and evaluate on both in-distribution and out-of-distribution data.
             cur_id_nll = self.evaluate(require_results = True)
@@ -296,7 +303,8 @@ class ExactSPModel(torch.nn.Module):
             wandb_log(self.config, {"val/nll": cur_nll}, step = epoch)
         else:
             raise NameError("Evaluation on [{}] dataset is not supported.".format(self.config.dataset_name))
-        
+
+        self.config.iter_test = orig_iter_test
         self.setup_mode('train')
 
             
