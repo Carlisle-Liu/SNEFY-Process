@@ -20,6 +20,17 @@ pip install -r requirements.txt
 
 
 ## Datasets
+
+### Quick start
+All datasets can be downloaded and prepared automatically with:
+```
+sh prepare_datasets.sh
+```
+The script is idempotent (datasets already present are skipped, so it is safe to re-run) and places everything under `./dataset/` in the structure shown [below](#the-structure-of-dataset-directory-is-illustrated-as-follows). Re-download/re-prepare everything with `FORCE=1 sh prepare_datasets.sh`. It requires `curl` (or `wget`), `unzip`, and `python3` with `Pillow` (installed via [requirements.txt](requirements.txt); used to convert the QMUL images).
+
+The downloaded data is kept local only and is git-ignored. Per-dataset details are below.
+
+### Dataset details
 **Sines** and **Mixed Noise Sines** datasets are generated on the fly. Please refer to [Sines.py](data/Sines.py) for details.
 
 **NDX100** - The NASDAQ100 Small dataset can be downloaded from [this link](https://cseweb.ucsd.edu/~yaq007/NASDAQ100_stock_data.html). Implementation details of the NDX100 dataloader are included in [NDX100.py](data/NDX100.py).
@@ -28,7 +39,7 @@ pip install -r requirements.txt
 
 **Power** - The Individual Household Electric Power Consumption dataset can be downloaded from [this link](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption). Implementation of the Power dataloader are included in [Power.py](data/Power.py).
 
-**QMUL** - The Queen Mary University of London Multiview Face Dataset can be prepared following the instructions in [Github-DKT](https://github.com/BayesWatch/deep-kernel-transfer/tree/master). Implementation details of the QMUL dataloader are inclided in [QMUL.py](data/QMUL.py).
+**QMUL** - The Queen Mary University of London Multiview Face Dataset can be prepared following the instructions in [Github-DKT](https://github.com/BayesWatch/deep-kernel-transfer/tree/master). The original host is no longer available, so `prepare_datasets.sh` fetches the archive from the [Web Archive](https://web.archive.org/) and converts the raw `.ras` images to `.jpg`. Implementation details of the QMUL dataloader are inclided in [QMUL.py](data/QMUL.py).
 
 **The structure of dataset directory is illustrated as follows.**
 ```
