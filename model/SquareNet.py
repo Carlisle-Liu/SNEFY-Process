@@ -17,9 +17,50 @@ class SquareNet(torch.nn.Module):
         self.Wmap = torch.nn.Linear(config.data_dim, config.SN_dim_latent, bias=True)
         torch.nn.init.normal_(self.Wmap.weight, 0, 1.)
         self.Wmap.bias = torch.nn.Parameter(torch.ones_like(self.Wmap.bias))
-        self.noise_var = torch.tensor(config.SN_noise_var)
         self.mode = config.mode
         self.device = config.device
+
+        # --- numerical-stability / ablation knobs (defaults reproduce the original behaviour) ---
+        self._train_noise_var = float(config.SN_noise_var)
+        self.eval_noise_var   = float(getattr(config, "sn_eval_noise_var", 0.0))
+        self.train_decomp     = getattr(config, "sn_train_decomp", "cholesky")
+        self.eval_decomp      = getattr(config, "sn_eval_decomp", "eigh")
+        self.solve_method     = getattr(config, "sn_solve", "solve")
+        self.learnable_noise  = bool(getattr(config, "sn_learnable_noise", False))
+        self.noise_floor      = float(getattr(config, "sn_noise_floor", 1e-4))
+
+        if self.learnable_noise:
+            # noise = floor + softplus(raw); initialise raw so noise ~= SN_noise_var.
+            target = max(self._train_noise_var - self.noise_floor, 1e-8)
+            raw0 = float(np.log(np.expm1(target)))  # inverse softplus
+            self.noise_raw = torch.nn.Parameter(torch.tensor(raw0))
+        else:
+            # Plain (non-parameter) attribute, as in the original, so the state_dict is unchanged.
+            self.noise_var = torch.tensor(self._train_noise_var)
+
+    def _train_noise(self):
+        if self.learnable_noise:
+            return self.noise_floor + torch.nn.functional.softplus(self.noise_raw)
+        return self.noise_var
+
+    def _solve(self, A, B):
+        if self.solve_method == "lstsq":
+            return torch.linalg.lstsq(A, B).solution
+        elif self.solve_method == "pinv":
+            return torch.linalg.pinv(A) @ B
+        return torch.linalg.solve(A, B)
+
+    def _decompose(self, covar, method):
+        if method == "cholesky":
+            return torch.linalg.cholesky(covar)
+        elif method == "cholesky_jitter":
+            eps = 1e-6
+            I = torch.eye(covar.shape[0], device=covar.device, dtype=covar.dtype)
+            return torch.linalg.cholesky(covar + eps * I)
+        elif method == "eigh":
+            eig = torch.linalg.eigh(covar)
+            return eig[1] @ torch.sqrt(torch.diag(torch.clip(eig[0], 0, None)))
+        raise ValueError("Unknown decomposition method: {}".format(method))
 
     def sigma_fun(self, z):
         return snake(z, self.a)
@@ -95,37 +136,33 @@ class SquareNet(torch.nn.Module):
         temp = torch.eye(gamma_X.shape[0]).to(self.device)
         temp1 = torch.eye(gamma_X.shape[1]).to(self.device)
 
-        mean = gamma_X.T @ torch.linalg.solve(gamma_X @ gamma_X.T + noise_var * temp, Y)
-        covar = temp1 - gamma_X.T @ torch.linalg.solve(gamma_X @ gamma_X.T + noise_var * temp, gamma_X)
+        A = gamma_X @ gamma_X.T + noise_var * temp
+        mean = gamma_X.T @ self._solve(A, Y)
+        covar = temp1 - gamma_X.T @ self._solve(A, gamma_X)
 
         M = self.Vmap.weight.T @ self.Vmap.weight
-        W = self.Wmap.weight 
+        W = self.Wmap.weight
         b = self.Wmap.bias
 
-        if self.mode == 'train':
-            decomp = torch.linalg.cholesky(covar)
-            WA = W @ decomp
-            bias = b + W @ mean
-        elif self.mode == 'eval':
-            eig = torch.linalg.eigh(covar)
-            fac = eig[1] @ torch.sqrt(torch.diag(torch.clip(eig[0], 0, None)))
-            WA = W @ fac
-            bias = b + W @ mean
+        # Decomposition of the covariance: cholesky in train, eigh (tolerates
+        # numerically-negative eigenvalues) in eval, by default.
+        decomp_method = self.train_decomp if self.mode == 'train' else self.eval_decomp
+        decomp = self._decompose(covar, decomp_method)
+        WA = W @ decomp
+        bias = b + W @ mean
 
         K = self.kernel_fun(WA, WA, bias[:, None], bias[:, None])
         return torch.sum(M * K)
 
     def compute_NLL(self, feature, label):
         n = feature.shape[0]
-        # Introduce a small noise variance for numerical stability during training.
+        # Train uses --SN_noise_var jitter for numerical stability; eval uses
+        # --sn_eval_noise_var (0.0 by default, matching the original behaviour).
         if self.mode == 'train':
-            numer = self.tr_K_M_nu(gamma_X = feature, 
-                                   Y = label, 
-                                   noise_var = self.noise_var)
-        elif self.mode == 'eval':
-            numer = self.tr_K_M_nu(gamma_X = feature, 
-                                   Y = label, 
-                                   noise_var = torch.tensor(0.0))
+            noise_var = self._train_noise()
+        else:  # eval
+            noise_var = self.eval_noise_var
+        numer = self.tr_K_M_nu(gamma_X = feature, Y = label, noise_var = noise_var)
         denom = self.tr_K_M_mu()
         NLL = - (torch.log(numer) - torch.log(denom)) / n
         return NLL

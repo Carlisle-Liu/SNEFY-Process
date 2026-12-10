@@ -156,6 +156,7 @@ class ExactSPModel(torch.nn.Module):
         log_int = max(1, getattr(self.config, "wandb_log_int", 1))
         grad_clip = getattr(self.config, "grad_clip", 0.0)
         skip_nonfinite = getattr(self.config, "skip_nonfinite_grad", False)
+        ckpt_int = max(0, int(getattr(self.config, "ckpt_int", 0)))
 
         # Optional full-resolution per-iteration diagnostics dump (set via env).
         grad_csv = os.environ.get("SNEFY_GRAD_CSV")
@@ -244,6 +245,10 @@ class ExactSPModel(torch.nn.Module):
 
             if epoch % self.config.valid_int == 0:
                 self.validate(epoch = epoch)
+
+            # Periodic checkpoint for post-hoc evaluation (no in-loop eval needed).
+            if ckpt_int and epoch % ckpt_int == 0:
+                self.save_checkpoint(model_name = "{}_step{}".format(self.config.exp_name, epoch))
 
         if nan_step is None:
             wandb_summary(self.config, {"train/nan_detected": False})

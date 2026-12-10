@@ -41,6 +41,15 @@ def parse_args():
     parser.add_argument("--overwrite",         action = "store_true",                  help = "Overwrite the experiment directory if already exists.")
     parser.add_argument("--grad_clip",         type = float,  default = 0.0,           help = "Clip gradients to this max L2 norm each step (0 = disabled).")
     parser.add_argument("--skip_nonfinite_grad", action = "store_true",                help = "Skip the optimiser step when any gradient is NaN/Inf (keeps weights intact).")
+    parser.add_argument("--ckpt_int",          type = int,    default = 0,             help = "Save a training checkpoint every N iterations (0 = only the final checkpoint). Enables post-hoc evaluation without evaluating during training.")
+
+    ## SquareNet numerical-stability / ablation knobs (defaults reproduce the original behaviour).
+    parser.add_argument("--sn_eval_noise_var", type = float,  default = 0.0,           help = "Diagonal jitter used in the SquareNet NLL solve at EVAL time (train uses --SN_noise_var). Original default 0.0.")
+    parser.add_argument("--sn_train_decomp",   type = str,    default = "cholesky",    choices = ["cholesky", "eigh", "cholesky_jitter"], help = "Decomposition of the SquareNet covariance in TRAIN mode (original: cholesky).")
+    parser.add_argument("--sn_eval_decomp",    type = str,    default = "eigh",        choices = ["cholesky", "eigh", "cholesky_jitter"], help = "Decomposition of the SquareNet covariance in EVAL mode (original: eigh).")
+    parser.add_argument("--sn_solve",          type = str,    default = "solve",       choices = ["solve", "lstsq", "pinv"], help = "Linear-solver used for the SquareNet mean/covar solves (original: solve).")
+    parser.add_argument("--sn_learnable_noise", action = "store_true",                 help = "Make the SquareNet train-time noise_var a learnable parameter (floored via softplus).")
+    parser.add_argument("--sn_noise_floor",    type = float,  default = 1e-4,          help = "Lower bound for the learnable SquareNet noise_var: noise = floor + softplus(raw).")
 
 
     ## Dataset parameters.
