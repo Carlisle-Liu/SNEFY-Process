@@ -6,5 +6,7 @@
 # Weights & Biases local run logs — keep local.
 /wandb/
 
-# Seed-sweep experiment outputs (checkpoints) — keep local.
+# Seed-sweep / numerical-stability experiment outputs (checkpoints) — keep local.
 /experiment/**/seed_sweep_*/
+/experiment/**/nstab_*/
+/experiment/**/smoke_*/

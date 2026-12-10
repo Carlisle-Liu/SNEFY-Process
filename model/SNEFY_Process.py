@@ -162,7 +162,7 @@ class ExactSPModel(torch.nn.Module):
         grad_csv = os.environ.get("SNEFY_GRAD_CSV")
         grad_fh = open(grad_csv, "w") if grad_csv else None
         if grad_fh:
-            grad_fh.write("step,loss,nll_g,nll_s,grad_norm,grad_bad,gp_noise\n")
+            grad_fh.write("step,loss,nll_g,nll_s,grad_norm,grad_bad,gp_noise,sn_noise\n")
 
         pbar = tqdm(range(1, self.config.iter_train + 1), mininterval = 1)
         pbar.set_description("SNEFY Process - Training")
@@ -214,6 +214,10 @@ class ExactSPModel(torch.nn.Module):
                 optimiser.step()
 
             noise = self.Base_GP_Model.likelihood.noise.item()
+            try:
+                sn_noise = float(self.SquareNet._train_noise())
+            except Exception:
+                sn_noise = float("nan")
             loss_val = loss.item()
             nll_g_val = nll_g.item()
             nll_s_val = nll_s.item()
@@ -229,9 +233,9 @@ class ExactSPModel(torch.nn.Module):
                                             "train/nan_first_step": epoch})
 
             if grad_fh:
-                grad_fh.write("{},{},{},{},{},{},{}\n".format(
+                grad_fh.write("{},{},{},{},{},{},{},{}\n".format(
                     epoch, loss_val, nll_g_val, nll_s_val,
-                    grad_norm, int(grad_bad), noise))
+                    grad_norm, int(grad_bad), noise, sn_noise))
 
             if epoch % log_int == 0 or is_bad(loss_val) or grad_bad:
                 wandb_log(self.config,
