@@ -41,7 +41,7 @@ def parse_args():
 
 
     ## Dataset parameters.
-    parser.add_argument("--QMUL_data_dir",     type = str,    default = "../Projects//SNEFY_Process/clean/dataset/QMUL/images")
+    parser.add_argument("--QMUL_data_dir",     type = str,    default = "./dataset/QMUL/images")
     parser.add_argument("--NDX100_data_dir",   type = str,    default = "./dataset/Nasdaq100/nasdaq100_padding.csv")
     parser.add_argument("--EEG_data_dir",      type = str,    default = "./dataset/EEG")
     parser.add_argument("--Power_data_dir",    type = str,    default = "./dataset/Power/household_power_consumption.txt")
