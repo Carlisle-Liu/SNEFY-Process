@@ -125,8 +125,17 @@ class DKT(torch.nn.Module):
         nll_list = list()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
-        nan_step = None  # First iteration at which the loss became NaN/Inf.
+        nan_step = None       # First iteration at which the loss became NaN/Inf.
+        grad_nan_step = None  # First iteration with a NaN/Inf gradient.
+        n_grad_skips = 0      # Number of steps skipped due to non-finite grads.
         log_int = max(1, getattr(self.config, "wandb_log_int", 1))
+        grad_clip = getattr(self.config, "grad_clip", 0.0)
+        skip_nonfinite = getattr(self.config, "skip_nonfinite_grad", False)
+
+        grad_csv = os.environ.get("SNEFY_GRAD_CSV")
+        grad_fh = open(grad_csv, "w") if grad_csv else None
+        if grad_fh:
+            grad_fh.write("step,loss,grad_norm,grad_bad,gp_noise\n")
 
         pbar = tqdm(range(1, self.config.iter_train + 1), mininterval = 1)
         pbar.set_description("Guassian Process - Training")
@@ -146,7 +155,29 @@ class DKT(torch.nn.Module):
             loss = - mll(GP_pred, self.Base_GP_Model.train_targets)
 
             loss.backward()
-            optimiser.step()
+
+            # --- Gradient diagnostics (after backward, before the optimiser step) ---
+            grad_sq = 0.0
+            grad_bad = False
+            for p in self.parameters():
+                if p.grad is not None:
+                    g = p.grad.detach()
+                    if not torch.isfinite(g).all():
+                        grad_bad = True
+                    grad_sq += float(g.pow(2).sum())
+            grad_norm = grad_sq ** 0.5
+            if grad_bad and grad_nan_step is None:
+                grad_nan_step = epoch
+                wandb_summary(self.config, {"train/grad_nan_detected": True,
+                                            "train/grad_nan_first_step": epoch})
+
+            # --- Stability guards (optional; both disabled by default) ---
+            if skip_nonfinite and grad_bad:
+                n_grad_skips += 1
+            else:
+                if grad_clip and grad_clip > 0:
+                    torch.nn.utils.clip_grad_norm_(self.parameters(), grad_clip)
+                optimiser.step()
 
             noise = self.Base_GP_Model.likelihood.noise.item()
             loss_val = loss.item()
@@ -159,9 +190,14 @@ class DKT(torch.nn.Module):
                 wandb_summary(self.config, {"train/nan_detected": True,
                                             "train/nan_first_step": epoch})
 
-            if epoch % log_int == 0 or is_bad(loss_val):
+            if grad_fh:
+                grad_fh.write("{},{},{},{},{}\n".format(
+                    epoch, loss_val, grad_norm, int(grad_bad), noise))
+
+            if epoch % log_int == 0 or is_bad(loss_val) or grad_bad:
                 wandb_log(self.config,
-                          {"train/loss": loss_val, "train/gp_noise": noise},
+                          {"train/loss": loss_val, "train/gp_noise": noise,
+                           "train/grad_norm": grad_norm, "train/grad_bad": int(grad_bad)},
                           step = epoch)
 
             if config.plot_train:
@@ -173,6 +209,11 @@ class DKT(torch.nn.Module):
 
         if nan_step is None:
             wandb_summary(self.config, {"train/nan_detected": False})
+        if grad_nan_step is None:
+            wandb_summary(self.config, {"train/grad_nan_detected": False})
+        wandb_summary(self.config, {"train/n_grad_skips": n_grad_skips})
+        if grad_fh:
+            grad_fh.close()
 
         self.save_checkpoint()
 
