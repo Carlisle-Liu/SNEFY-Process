@@ -1,0 +1,4 @@
+# Local datasets — keep data local, never commit or push.
+# (EEG and Nasdaq100 are already tracked upstream and left as-is.)
+/dataset/Power/
+/dataset/QMUL/
