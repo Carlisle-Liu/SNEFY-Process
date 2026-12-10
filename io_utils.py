@@ -38,6 +38,8 @@ def parse_args():
     parser.add_argument("--valid_int",         type = int,    default = 50000,           help = "Validation interval")
     parser.add_argument("--weight_decay",      type = float,  default = 0.0,          help = "Weight decay featured in optimiser.")
     parser.add_argument("--overwrite",         action = "store_true",                  help = "Overwrite the experiment directory if already exists.")
+    parser.add_argument("--grad_clip",         type = float,  default = 0.0,           help = "Clip gradients to this max L2 norm each step (0 = disabled).")
+    parser.add_argument("--skip_nonfinite_grad", action = "store_true",                help = "Skip the optimiser step when any gradient is NaN/Inf (keeps weights intact).")
 
 
     ## Dataset parameters.

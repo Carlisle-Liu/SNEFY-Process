@@ -150,8 +150,18 @@ class ExactSPModel(torch.nn.Module):
         nll_list = list()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
-        nan_step = None  # First iteration at which the loss became NaN/Inf.
+        nan_step = None       # First iteration at which the loss became NaN/Inf.
+        grad_nan_step = None  # First iteration with a NaN/Inf gradient.
+        n_grad_skips = 0      # Number of steps skipped due to non-finite grads.
         log_int = max(1, getattr(self.config, "wandb_log_int", 1))
+        grad_clip = getattr(self.config, "grad_clip", 0.0)
+        skip_nonfinite = getattr(self.config, "skip_nonfinite_grad", False)
+
+        # Optional full-resolution per-iteration diagnostics dump (set via env).
+        grad_csv = os.environ.get("SNEFY_GRAD_CSV")
+        grad_fh = open(grad_csv, "w") if grad_csv else None
+        if grad_fh:
+            grad_fh.write("step,loss,nll_g,nll_s,grad_norm,grad_bad,gp_noise\n")
 
         pbar = tqdm(range(1, self.config.iter_train + 1), mininterval = 1)
         pbar.set_description("SNEFY Process - Training")
@@ -174,12 +184,40 @@ class ExactSPModel(torch.nn.Module):
             loss  = nll_g + nll_s
 
             loss.backward()
-            optimiser.step()
+
+            # --- Gradient diagnostics (after backward, before the optimiser step) ---
+            # A NaN/Inf gradient corrupts the step and produces a loss spike on the
+            # following iteration even when the loss value itself stays finite.
+            grad_sq = 0.0
+            grad_bad = False
+            for p in self.parameters():
+                if p.grad is not None:
+                    g = p.grad.detach()
+                    if not torch.isfinite(g).all():
+                        grad_bad = True
+                    grad_sq += float(g.pow(2).sum())
+            grad_norm = grad_sq ** 0.5
+            if grad_bad and grad_nan_step is None:
+                grad_nan_step = epoch
+                wandb_summary(self.config, {"train/grad_nan_detected": True,
+                                            "train/grad_nan_first_step": epoch})
+
+            # --- Stability guards (optional; both disabled by default) ---
+            # Skip the step on a non-finite gradient so one bad batch cannot
+            # corrupt the weights; otherwise optionally clip the gradient norm.
+            if skip_nonfinite and grad_bad:
+                n_grad_skips += 1  # Leave weights unchanged; grads cleared next iter.
+            else:
+                if grad_clip and grad_clip > 0:
+                    torch.nn.utils.clip_grad_norm_(self.parameters(), grad_clip)
+                optimiser.step()
 
             noise = self.Base_GP_Model.likelihood.noise.item()
             loss_val = loss.item()
-            pbar.set_postfix({'NLL_G': round(nll_g.item(), 3),
-                              'NLL_S': round(nll_s.item(), 3),
+            nll_g_val = nll_g.item()
+            nll_s_val = nll_s.item()
+            pbar.set_postfix({'NLL_G': round(nll_g_val, 3),
+                              'NLL_S': round(nll_s_val, 3),
                               'Noise': round(noise, 3)},
                              refresh = False)
 
@@ -189,12 +227,19 @@ class ExactSPModel(torch.nn.Module):
                 wandb_summary(self.config, {"train/nan_detected": True,
                                             "train/nan_first_step": epoch})
 
-            if epoch % log_int == 0 or is_bad(loss_val):
+            if grad_fh:
+                grad_fh.write("{},{},{},{},{},{},{}\n".format(
+                    epoch, loss_val, nll_g_val, nll_s_val,
+                    grad_norm, int(grad_bad), noise))
+
+            if epoch % log_int == 0 or is_bad(loss_val) or grad_bad:
                 wandb_log(self.config,
                           {"train/loss": loss_val,
-                           "train/nll_g": nll_g.item(),
-                           "train/nll_s": nll_s.item(),
-                           "train/gp_noise": noise},
+                           "train/nll_g": nll_g_val,
+                           "train/nll_s": nll_s_val,
+                           "train/gp_noise": noise,
+                           "train/grad_norm": grad_norm,
+                           "train/grad_bad": int(grad_bad)},
                           step = epoch)
 
             if epoch % self.config.valid_int == 0:
@@ -202,6 +247,11 @@ class ExactSPModel(torch.nn.Module):
 
         if nan_step is None:
             wandb_summary(self.config, {"train/nan_detected": False})
+        if grad_nan_step is None:
+            wandb_summary(self.config, {"train/grad_nan_detected": False})
+        wandb_summary(self.config, {"train/n_grad_skips": n_grad_skips})
+        if grad_fh:
+            grad_fh.close()
 
         self.save_checkpoint()
 
