@@ -25,7 +25,8 @@ class SquareNet(torch.nn.Module):
         self.eval_noise_var   = float(getattr(config, "sn_eval_noise_var", 0.0))
         self.train_decomp     = getattr(config, "sn_train_decomp", "cholesky")
         self.eval_decomp      = getattr(config, "sn_eval_decomp", "eigh")
-        self.solve_method     = getattr(config, "sn_solve", "solve")
+        self.train_solve      = getattr(config, "sn_train_solve", "solve")
+        self.eval_solve       = getattr(config, "sn_eval_solve", "lstsq")
         self.learnable_noise  = bool(getattr(config, "sn_learnable_noise", False))
         self.noise_floor      = float(getattr(config, "sn_noise_floor", 1e-4))
 
@@ -44,9 +45,10 @@ class SquareNet(torch.nn.Module):
         return self.noise_var
 
     def _solve(self, A, B):
-        if self.solve_method == "lstsq":
+        method = self.train_solve if self.mode == 'train' else self.eval_solve
+        if method == "lstsq":
             return torch.linalg.lstsq(A, B).solution
-        elif self.solve_method == "pinv":
+        elif method == "pinv":
             return torch.linalg.pinv(A) @ B
         return torch.linalg.solve(A, B)
 
