@@ -33,7 +33,7 @@ class SquareNet(torch.nn.Module):
         # throws), retry just that eval with escalating jitter added to the eval noise,
         # gpytorch-style. Default off -> behaviour is unchanged. Healthy evals use the
         # first attempt (extra = 0.0), so their NLL is bit-identical to eval_noise_var.
-        self.eval_jitter_fallback = bool(getattr(config, "sn_eval_jitter_fallback", False))
+        self.eval_jitter_fallback = bool(getattr(config, "sn_eval_jitter_fallback", True))
         self.jitter_schedule      = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4]
 
         if self.learnable_noise:
