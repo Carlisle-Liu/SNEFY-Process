@@ -301,6 +301,17 @@ class ExactSPModel(torch.nn.Module):
                        "val/balanced_nll": cur_balanced_nll},
                       step = epoch)
 
+            # Optional CSV sink for the periodic-eval curve (used for W&B-free runs
+            # that trace NLL vs step to find the best training length).
+            val_csv = os.environ.get("SNEFY_VAL_CSV")
+            if val_csv:
+                newf = not os.path.exists(val_csv)
+                with open(val_csv, "a") as vfh:
+                    if newf:
+                        vfh.write("step,id_nll,ood_nll,balanced_nll\n")
+                    vfh.write("{},{},{},{}\n".format(
+                        epoch, float(cur_id_nll), float(cur_ood_nll), float(cur_balanced_nll)))
+
         elif self.config.dataset_name in ['QMUL']:
             # In-distribution and out-of-distribution experiments on QMUL dataset are independent.
             cur_nll = self.evaluate(require_results = True)

@@ -29,6 +29,12 @@ class SquareNet(torch.nn.Module):
         self.eval_solve       = getattr(config, "sn_eval_solve", "lstsq")
         self.learnable_noise  = bool(getattr(config, "sn_learnable_noise", False))
         self.noise_floor      = float(getattr(config, "sn_noise_floor", 1e-4))
+        # Eval-only: if a single eval's NLL comes out non-finite (or the solve/decomp
+        # throws), retry just that eval with escalating jitter added to the eval noise,
+        # gpytorch-style. Default off -> behaviour is unchanged. Healthy evals use the
+        # first attempt (extra = 0.0), so their NLL is bit-identical to eval_noise_var.
+        self.eval_jitter_fallback = bool(getattr(config, "sn_eval_jitter_fallback", False))
+        self.jitter_schedule      = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4]
 
         if self.learnable_noise:
             # noise = floor + softplus(raw); initialise raw so noise ~= SN_noise_var.
@@ -156,18 +162,34 @@ class SquareNet(torch.nn.Module):
         K = self.kernel_fun(WA, WA, bias[:, None], bias[:, None])
         return torch.sum(M * K)
 
-    def compute_NLL(self, feature, label):
+    def _nll_once(self, feature, label, noise_var):
         n = feature.shape[0]
+        numer = self.tr_K_M_nu(gamma_X = feature, Y = label, noise_var = noise_var)
+        denom = self.tr_K_M_mu()
+        return - (torch.log(numer) - torch.log(denom)) / n
+
+    def compute_NLL(self, feature, label):
         # Train uses --SN_noise_var jitter for numerical stability; eval uses
         # --sn_eval_noise_var (0.0 by default, matching the original behaviour).
         if self.mode == 'train':
-            noise_var = self._train_noise()
-        else:  # eval
-            noise_var = self.eval_noise_var
-        numer = self.tr_K_M_nu(gamma_X = feature, Y = label, noise_var = noise_var)
-        denom = self.tr_K_M_mu()
-        NLL = - (torch.log(numer) - torch.log(denom)) / n
-        return NLL
+            return self._nll_once(feature, label, self._train_noise())
+
+        base = self.eval_noise_var
+        if not self.eval_jitter_fallback:
+            # Original behaviour: one attempt; may be non-finite or raise.
+            return self._nll_once(feature, label, base)
+
+        # Fallback on: first attempt at the configured eval noise (extra = 0.0, so
+        # healthy evals are unchanged), then escalating jitter only if non-finite / error.
+        for extra in [0.0] + self.jitter_schedule:
+            try:
+                cand = self._nll_once(feature, label, base + extra)
+            except Exception:
+                continue
+            if torch.isfinite(cand):
+                return cand
+        # Schedule exhausted: report honestly as a failure rather than hide it.
+        return torch.tensor(float("nan"), device = self.device)
     
 
 

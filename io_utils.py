@@ -49,6 +49,7 @@ def parse_args():
     parser.add_argument("--sn_eval_decomp",    type = str,    default = "eigh",        choices = ["cholesky", "eigh", "cholesky_jitter"], help = "Decomposition of the SquareNet covariance in EVAL mode (original: eigh).")
     parser.add_argument("--sn_train_solve",     type = str,    default = "solve",       choices = ["solve", "lstsq", "pinv"], help = "Linear-solver for the SquareNet mean/covar solves in TRAIN mode (original: solve).")
     parser.add_argument("--sn_eval_solve",      type = str,    default = "lstsq",       choices = ["solve", "lstsq", "pinv"], help = "Linear-solver in EVAL mode. Default 'lstsq' fixes the singular noise=0 forward solve at no NLL cost (confirmed by the 2026-12-11 ablation); original was 'solve'.")
+    parser.add_argument("--sn_eval_jitter_fallback", action = "store_true", help = "EVAL only: if an eval's NLL is non-finite (or the solve/decomp throws), retry that single eval with escalating jitter (1e-8..1e-4) added to the eval noise. Healthy evals (first attempt, extra=0) are unchanged. Off by default.")
     parser.add_argument("--sn_learnable_noise", action = "store_true",                 help = "Make the SquareNet train-time noise_var a learnable parameter (floored via softplus).")
     parser.add_argument("--sn_noise_floor",    type = float,  default = 1e-4,          help = "Lower bound for the learnable SquareNet noise_var: noise = floor + softplus(raw).")
 
