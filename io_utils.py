@@ -30,7 +30,8 @@ def parse_args():
     
     
     ## Training parameters.
-    parser.add_argument("--seed",              type = int,    default = 7,             help = "Random seed for model reproducibility.")
+    parser.add_argument("--seed",              type = int,    default = 7,             help = "Random seed for model reproducibility (model initialisation).")
+    parser.add_argument("--data_seed",         type = int,    default = None,          help = "Optional separate seed for mini-batch sampling order, decoupled from --seed (model init). If unset, batch order follows the global --seed as before.")
     parser.add_argument("--device",            type = str,    default = "cuda",        choices = ["cpu", "cuda"])
     parser.add_argument("--mode",              type = str,    default = "train",       choices = ["train", "eval", "valid"])
     parser.add_argument("--train_model",       action = "store_true",                  help = "whether to train a new model.")

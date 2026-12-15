@@ -17,10 +17,17 @@ class NDX100_Data_Loader():
         # Dataloader parameters.
         self.config = config
 
+        # Optional dedicated RNG for batch-order, decoupled from the global
+        # (model-init) seed. When config.data_seed is None the loader falls back
+        # to the global RNG, reproducing the original coupled behaviour exactly.
+        _ds = getattr(config, "data_seed", None)
+        self._gen = torch.Generator().manual_seed(int(_ds)) if _ds is not None else None
+
         # Setup the NDX100 (NGGP) dataset for loader.
         self.data_loader = iter(DataLoader(dataset    = NDX100_Dataset(config = config),
                                            batch_size = self.BATCH_SIZE,
-                                           shuffle    = True))
+                                           shuffle    = True,
+                                           generator  = self._gen))
         
     def sample_data(self):
         """
@@ -35,7 +42,8 @@ class NDX100_Data_Loader():
         except StopIteration:
             self.data_loader = iter(DataLoader(dataset    = NDX100_Dataset(config = self.config),
                                                batch_size = self.BATCH_SIZE,
-                                               shuffle    = True))
+                                               shuffle    = True,
+                                               generator  = self._gen))
             inputs, labels = next(self.data_loader)
         inputs = inputs.squeeze(0)
         labels = labels.squeeze(0)
