@@ -6,7 +6,7 @@ import shutil
 
 from tqdm import tqdm
 
-from model.Gaussian_Process import Exact_GP_Model
+from model.Gaussian_Process import ExactGPModel
 from model.Backbone import MLP, Conv3
 from model.SquareNet import SquareNet
 from data.Dataloader import Data_Loader
@@ -21,18 +21,18 @@ class ExactSPModel(torch.nn.Module):
         super().__init__()
         self.config = config
         self.device = config.device
-        self.SquareNet = SquareNet(self.config)
-        self.Init_GP_Model()
-        self.Init_Backbone()
+        self.square_net = SquareNet(self.config)
+        self.init_gp_model()
+        self.init_backbone()
         self.create_exp_dir()
 
-    def Init_Backbone(self):
+    def init_backbone(self):
         if self.config.dataset_name in ['QMUL']:
-            self.Backbone = Conv3(config = self.config)
+            self.backbone = Conv3(config = self.config)
         elif self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
-            self.Backbone = MLP(config = self.config)
+            self.backbone = MLP(config = self.config)
 
-    def Init_GP_Model(self):
+    def init_gp_model(self):
         self.base_likelihood = gpytorch.likelihoods.GaussianLikelihood()
 
         batch_size = self.config.train_batch_size
@@ -42,7 +42,7 @@ class ExactSPModel(torch.nn.Module):
         train_x = torch.ones(batch_size, self.config.data_dim)
         train_y = torch.ones(batch_size)
 
-        self.Base_GP_Model = Exact_GP_Model(train_x = train_x,
+        self.base_gp_model = ExactGPModel(train_x = train_x,
                                             train_y = train_y,
                                             likelihood = self.base_likelihood,
                                             config = self.config)
@@ -69,12 +69,12 @@ class ExactSPModel(torch.nn.Module):
         
     def setup_mode(self, mode):
         if mode == 'train':
-            self.SquareNet.train(), self.Base_GP_Model.train(), self.Backbone.train()
+            self.square_net.train(), self.base_gp_model.train(), self.backbone.train()
         elif mode == 'eval':
-            self.SquareNet.eval(), self.Base_GP_Model.eval(), self.Backbone.eval()
+            self.square_net.eval(), self.base_gp_model.eval(), self.backbone.eval()
         else:
             raise TypeError("{} mode is not supported in SNEFY Process.".format(mode))
-        self.SquareNet.mode = mode
+        self.square_net.mode = mode
         self.to(self.device)
 
 
@@ -121,7 +121,7 @@ class ExactSPModel(torch.nn.Module):
 
 
     def expectation(self, GP_pred, feature, num_samples = 10000, h = None, hargs = []):
-        self.SquareNet.set_nu_ddash(nu_dd = GP_pred)
+        self.square_net.set_nu_ddash(nu_dd = GP_pred)
         samples = GP_pred.rsample(torch.Size([num_samples]))
 
         if h is None:
@@ -129,7 +129,7 @@ class ExactSPModel(torch.nn.Module):
         else:
             h_eval = h(samples, hargs)
 
-        SP_pred = self.SquareNet(samples.T, feature).reshape((-1, 1)) * h_eval
+        SP_pred = self.square_net(samples.T, feature).reshape((-1, 1)) * h_eval
         mean = (torch.sum(SP_pred, dim = 0) / num_samples).reshape((-1), )
         return mean
 
@@ -141,7 +141,7 @@ class ExactSPModel(torch.nn.Module):
         self.setup_mode('train')
         train_data_loader = Data_Loader(config = self.config)
         
-        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
+        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.base_gp_model)
 
         nan_step = None       # First iteration at which the loss became NaN/Inf.
         grad_nan_step = None  # First iteration with a NaN/Inf gradient.
@@ -175,9 +175,9 @@ class ExactSPModel(torch.nn.Module):
             if not self._optimiser_step(optimiser, grad_bad):
                 n_grad_skips += 1
 
-            noise = self.Base_GP_Model.likelihood.noise.item()
+            noise = self.base_gp_model.likelihood.noise.item()
             try:
-                sn_noise = float(self.SquareNet._train_noise())
+                sn_noise = float(self.square_net._train_noise())
             except Exception:
                 sn_noise = float("nan")
             loss_val = loss.item()
@@ -233,15 +233,15 @@ class ExactSPModel(torch.nn.Module):
         loss is the sum of the GP marginal NLL and the SquareNet NLL.
         """
         ## Latent representation of the inputs.
-        z = self.Backbone(inputs)
+        z = self.backbone(inputs)
 
         ## GP posterior predictive at the latents.
-        self.Base_GP_Model.set_train_data(inputs = z, targets = labels, strict = False)
-        GP_pred = self.Base_GP_Model(z)
+        self.base_gp_model.set_train_data(inputs = z, targets = labels, strict = False)
+        GP_pred = self.base_gp_model(z)
 
         ## Combined GP + SquareNet negative log-likelihood.
-        nll_g = - mll(GP_pred, self.Base_GP_Model.train_targets)
-        nll_s = self.SquareNet.compute_NLL(feature = z, label = labels)
+        nll_g = - mll(GP_pred, self.base_gp_model.train_targets)
+        nll_s = self.square_net.compute_NLL(feature = z, label = labels)
         return nll_g + nll_s, nll_g, nll_s
 
 
@@ -301,15 +301,15 @@ class ExactSPModel(torch.nn.Module):
     def _eval_step_nll(self, x_support, y_support, x_query, y_query, mll):
         """Condition the GP on the support set and return the combined query NLL (float)."""
         ## Update the GP's support data.
-        z_support = self.Backbone(x_support).detach()
-        self.Base_GP_Model.train()
-        self.Base_GP_Model.set_train_data(inputs = z_support, targets = y_support, strict = False)
-        self.Base_GP_Model.eval()
+        z_support = self.backbone(x_support).detach()
+        self.base_gp_model.train()
+        self.base_gp_model.set_train_data(inputs = z_support, targets = y_support, strict = False)
+        self.base_gp_model.eval()
 
         ## Query latents and combined NLL.
-        z_query = self.Backbone(x_query).detach()
-        nll_g = - mll(self.Base_GP_Model(z_query), y_query)
-        nll_s = self.SquareNet.compute_NLL(feature = z_query, label = y_query)
+        z_query = self.backbone(x_query).detach()
+        nll_g = - mll(self.base_gp_model(z_query), y_query)
+        nll_s = self.square_net.compute_NLL(feature = z_query, label = y_query)
         return (nll_g + nll_s).item()
 
 
@@ -362,7 +362,7 @@ class ExactSPModel(torch.nn.Module):
         self.setup_mode('eval')
         test_data_loader = Data_Loader(config = self.config)
 
-        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
+        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.base_gp_model)
 
         nll_list = list()
         pbar = tqdm(range(self.config.iter_test), mininterval = 1)
@@ -401,10 +401,10 @@ class ExactSPModel(torch.nn.Module):
         Args:
             str (model_name): save the checkpoint with [model_name] if provided.
         """
-        gp_state_dict         = self.Base_GP_Model.state_dict()
+        gp_state_dict         = self.base_gp_model.state_dict()
         likelihood_state_dict = self.base_likelihood.state_dict()
-        nn_state_dict         = self.Backbone.state_dict()
-        square_dict           = self.SquareNet.state_dict()
+        nn_state_dict         = self.backbone.state_dict()
+        square_dict           = self.square_net.state_dict()
 
         if model_name is not None:
             model_path = os.path.join(self.exp_dir, model_name)
@@ -434,7 +434,7 @@ class ExactSPModel(torch.nn.Module):
                 name_post_fix = '_best'
             ckpt = torch.load(os.path.join(self.exp_dir, self.config.exp_name + name_post_fix))
 
-        self.Base_GP_Model.load_state_dict(ckpt['gp'])
+        self.base_gp_model.load_state_dict(ckpt['gp'])
         self.base_likelihood.load_state_dict(ckpt['likelihood'])
-        self.Backbone.load_state_dict(ckpt['net'])
-        self.SquareNet.load_state_dict(ckpt['square'])
+        self.backbone.load_state_dict(ckpt['net'])
+        self.square_net.load_state_dict(ckpt['square'])

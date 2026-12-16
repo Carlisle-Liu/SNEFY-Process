@@ -3,9 +3,9 @@ import gpytorch
 from model.kernel import NN_Kernel
 
 
-class Exact_GP_Model(gpytorch.models.ExactGP):
+class ExactGPModel(gpytorch.models.ExactGP):
     def __init__(self, train_x, train_y, likelihood, config):
-        super(Exact_GP_Model, self).__init__(train_x, train_y, likelihood)
+        super(ExactGPModel, self).__init__(train_x, train_y, likelihood)
         self.mean_module = gpytorch.means.ConstantMean()
         if config.GP_kernel == 'spectral':
             self.covar_module = gpytorch.kernels.SpectralMixtureKernel(num_mixtures = 4, 

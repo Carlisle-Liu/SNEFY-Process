@@ -9,7 +9,7 @@ import shutil
 from tqdm import tqdm
 import matplotlib.pyplot as plt
 
-from model.Gaussian_Process import Exact_GP_Model
+from model.Gaussian_Process import ExactGPModel
 from model.Backbone import MLP, Conv3
 from data.Dataloader import Data_Loader
 from utility.utility import squared_error
@@ -21,19 +21,19 @@ class DKT(torch.nn.Module):
         super().__init__()
         self.config = config
         self.device = config.device
-        self.Init_GP_Model()
-        self.Init_Backbone()
+        self.init_gp_model()
+        self.init_backbone()
         self.create_exp_dir()
 
 
-    def Init_Backbone(self):
+    def init_backbone(self):
         if self.config.dataset_name in ['QMUL']:
-            self.Backbone = Conv3(config = self.config)
+            self.backbone = Conv3(config = self.config)
         elif self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
-            self.Backbone = MLP(config = self.config)
+            self.backbone = MLP(config = self.config)
     
 
-    def Init_GP_Model(self):
+    def init_gp_model(self):
         self.base_likelihood = gpytorch.likelihoods.GaussianLikelihood()
 
         batch_size = self.config.train_batch_size
@@ -45,7 +45,7 @@ class DKT(torch.nn.Module):
         train_x = torch.ones(batch_size, self.config.data_dim)
         train_y = torch.ones(batch_size)
 
-        self.Base_GP_Model = Exact_GP_Model(train_x = train_x,
+        self.base_gp_model = ExactGPModel(train_x = train_x,
                                             train_y = train_y,
                                             likelihood = self.base_likelihood,
                                             config = self.config)
@@ -53,9 +53,9 @@ class DKT(torch.nn.Module):
 
     def setup_mode(self, mode):
         if mode == 'train':
-            self.Base_GP_Model.train(), self.Backbone.train()
+            self.base_gp_model.train(), self.backbone.train()
         elif mode == 'eval':
-            self.Base_GP_Model.eval(), self.Backbone.eval()
+            self.base_gp_model.eval(), self.backbone.eval()
         else:
             raise TypeError("{} mode is not supported in SNEFY Process.".format(mode))
         self.to(self.device)
@@ -123,7 +123,7 @@ class DKT(torch.nn.Module):
         data_loader = Data_Loader(config = config)
         
         nll_list = list()
-        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
+        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.base_gp_model)
 
         nan_step = None       # First iteration at which the loss became NaN/Inf.
         grad_nan_step = None  # First iteration with a NaN/Inf gradient.
@@ -145,14 +145,14 @@ class DKT(torch.nn.Module):
             inputs, labels = data_loader.sample_data()
 
             ## Obtain inputs' latent representations.
-            z = self.Backbone(inputs)
+            z = self.backbone(inputs)
 
             ## Compute GP's posterior predictive distribution.
-            self.Base_GP_Model.set_train_data(inputs = z, targets = labels)
-            GP_pred = self.Base_GP_Model(z)
+            self.base_gp_model.set_train_data(inputs = z, targets = labels)
+            GP_pred = self.base_gp_model(z)
 
             ## Compute NLL from GP and SP.
-            loss = - mll(GP_pred, self.Base_GP_Model.train_targets)
+            loss = - mll(GP_pred, self.base_gp_model.train_targets)
 
             loss.backward()
 
@@ -179,7 +179,7 @@ class DKT(torch.nn.Module):
                     torch.nn.utils.clip_grad_norm_(self.parameters(), grad_clip)
                 optimiser.step()
 
-            noise = self.Base_GP_Model.likelihood.noise.item()
+            noise = self.base_gp_model.likelihood.noise.item()
             loss_val = loss.item()
             pbar.set_postfix({'NLL': round(loss_val, 3),
                               'Noise': round(noise, 3)},
@@ -228,7 +228,7 @@ class DKT(torch.nn.Module):
         data_loader = Data_Loader(config = self.config)
 
         criterion = torch.nn.MSELoss()
-        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
+        mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.base_gp_model)
 
         mse_list_0 = list()
         mse_list_1 = list()
@@ -246,16 +246,16 @@ class DKT(torch.nn.Module):
             x_support, y_support, x_query, y_query = data_loader.sample_data()
 
             ## Update the GP's support data.
-            z_support = self.Backbone(x_support).detach()
-            self.Base_GP_Model.train()
-            self.Base_GP_Model.set_train_data(inputs=z_support, targets=y_support, strict=False)  
-            self.Base_GP_Model.eval()
+            z_support = self.backbone(x_support).detach()
+            self.base_gp_model.train()
+            self.base_gp_model.set_train_data(inputs=z_support, targets=y_support, strict=False)  
+            self.base_gp_model.eval()
 
             ## Obtain inputs' latent representations
-            z_query = self.Backbone(x_query).detach()
+            z_query = self.backbone(x_query).detach()
 
             ## Compute GP's posterior predictive distribution.
-            GP_pred = self.Base_GP_Model(z_query)
+            GP_pred = self.base_gp_model(z_query)
 
 
             # ## Compute Mean Squared Error.
@@ -268,7 +268,7 @@ class DKT(torch.nn.Module):
             # mse_list_0.append(criterion(GP_pred.mean, y_query).item())
 
             ## Compute NLL from GP and SP.
-            nll = - mll(self.Base_GP_Model(z_query), y_query)
+            nll = - mll(self.base_gp_model(z_query), y_query)
             nll_list.append(nll.item())
 
         if loop_results:
@@ -298,9 +298,9 @@ class DKT(torch.nn.Module):
         Args:
             str (model_name): save the checkpoint with [model_name] if provided.
         """
-        gp_state_dict         = self.Base_GP_Model.state_dict()
+        gp_state_dict         = self.base_gp_model.state_dict()
         likelihood_state_dict = self.base_likelihood.state_dict()
-        nn_state_dict         = self.Backbone.state_dict()
+        nn_state_dict         = self.backbone.state_dict()
 
         if model_name is not None:
             model_path = os.path.join(self.exp_dir, model_name)
@@ -313,9 +313,9 @@ class DKT(torch.nn.Module):
                    f = model_path)
 
     # def save_checkpoint(self):
-    #     gp_state_dict         = self.Base_GP_Model.state_dict()
+    #     gp_state_dict         = self.base_gp_model.state_dict()
     #     likelihood_state_dict = self.base_likelihood.state_dict()
-    #     nn_state_dict         = self.Backbone.state_dict()
+    #     nn_state_dict         = self.backbone.state_dict()
 
     #     torch.save({'gp': gp_state_dict, 
     #                 'likelihood': likelihood_state_dict, 
@@ -339,16 +339,16 @@ class DKT(torch.nn.Module):
                 name_post_fix = '_best'
             ckpt = torch.load(os.path.join(self.exp_dir, self.config.exp_name + name_post_fix))
 
-        self.Base_GP_Model.load_state_dict(ckpt['gp'])
+        self.base_gp_model.load_state_dict(ckpt['gp'])
         self.base_likelihood.load_state_dict(ckpt['likelihood'])
-        self.Backbone.load_state_dict(ckpt['net'])
+        self.backbone.load_state_dict(ckpt['net'])
 
     # def load_checkpoint(self):
     #     ckpt = torch.load(self.ckpt_dir)
 
-    #     self.Base_GP_Model.load_state_dict(ckpt['gp'])
+    #     self.base_gp_model.load_state_dict(ckpt['gp'])
     #     self.base_likelihood.load_state_dict(ckpt['likelihood'])
-    #     self.Backbone.load_state_dict(ckpt['net'])
+    #     self.backbone.load_state_dict(ckpt['net'])
 
 
 
