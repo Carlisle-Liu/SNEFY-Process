@@ -71,6 +71,38 @@ sh Train_DKT.sh
 ```
 sh Train_NGGP.sh
 ```
+
+### Per-dataset scripts and sweeps
+
+Alongside the `Train_*.sh` scripts above, `scripts/` provides a parameterised
+per-dataset trainer and a GPU-pool master:
+
+```
+# one dataset, single run (choose GPU / seed)
+NO_SWEEP=1 GPU=0 SEED=3 scripts/train_NDX100.sh
+
+# every dataset, each dataset's default sweep, across all visible GPUs
+scripts/train_all.sh
+
+# a subset / shorter sweep on chosen GPUs
+DATASETS="NDX100 EEG Power" SWEEP_VALUES="0 1 2" GPUS="0 1 2 3" scripts/train_all.sh
+```
+
+Each `scripts/train_<dataset>.sh` runs the SP model with that dataset's
+configuration and a crash-safe in-loop evaluation that saves the best
+in-/out-of-range/balanced checkpoints, so the best training length is selected
+automatically. `scripts/train_all.sh` expands each dataset's declared sweep and
+dispatches one run per free GPU.
+
+Sweep policy (declared in each script):
+- `NDX100` / `EEG` / `Power`: fixed initialisation seed (`3` / `7` / `3`) with a
+  `--data_seed` batch-order sweep `0..9`.
+- `sines` / `mixed_noise_sines` / `QMUL`: standard `--seed` sweep `0..9`.
+
+`--seed` controls model initialisation; the optional `--data_seed` controls
+mini-batch order independently (unset = coupled to `--seed`, the original behaviour).
+At evaluation the SquareNet solve uses `lstsq` with a jitter fallback by default,
+which keeps the periodic in-loop evaluation numerically stable.
  
 
 
