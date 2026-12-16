@@ -141,15 +141,12 @@ class ExactSPModel(torch.nn.Module):
         self.setup_mode('train')
         train_data_loader = Data_Loader(config = self.config)
         
-        nll_list = list()
         mll = gpytorch.mlls.ExactMarginalLogLikelihood(self.base_likelihood, self.Base_GP_Model)
 
         nan_step = None       # First iteration at which the loss became NaN/Inf.
         grad_nan_step = None  # First iteration with a NaN/Inf gradient.
         n_grad_skips = 0      # Number of steps skipped due to non-finite grads.
         log_int = max(1, getattr(self.config, "wandb_log_int", 1))
-        grad_clip = getattr(self.config, "grad_clip", 0.0)
-        skip_nonfinite = getattr(self.config, "skip_nonfinite_grad", False)
         ckpt_int = max(0, int(getattr(self.config, "ckpt_int", 0)))
 
         # Optional full-resolution per-iteration diagnostics dump (set via env).
@@ -162,50 +159,21 @@ class ExactSPModel(torch.nn.Module):
         pbar.set_description("SNEFY Process - Training")
         for epoch in pbar:
             optimiser.zero_grad()
-            ## Sample a batch of training data.
             inputs, labels = train_data_loader.sample_data()
-
-            ## Obtain inputs' latent representations.
-            z = self.Backbone(inputs)
-
-            ## Compute GP's posterior predictive distribution.
-            self.Base_GP_Model.set_train_data(inputs = z, targets = labels, strict = False)
-            GP_pred = self.Base_GP_Model(z)
-
-            ## Compute NLL from GP and SP.
-            nll_g = - mll(GP_pred, self.Base_GP_Model.train_targets)
-
-            nll_s = self.SquareNet.compute_NLL(feature = z, label = labels)
-            loss  = nll_g + nll_s
-
+            loss, nll_g, nll_s = self._train_loss(inputs, labels, mll)
             loss.backward()
 
-            # --- Gradient diagnostics (after backward, before the optimiser step) ---
-            # A NaN/Inf gradient corrupts the step and produces a loss spike on the
-            # following iteration even when the loss value itself stays finite.
-            grad_sq = 0.0
-            grad_bad = False
-            for p in self.parameters():
-                if p.grad is not None:
-                    g = p.grad.detach()
-                    if not torch.isfinite(g).all():
-                        grad_bad = True
-                    grad_sq += float(g.pow(2).sum())
-            grad_norm = grad_sq ** 0.5
+            # Gradient diagnostics (after backward, before the optimiser step): a
+            # NaN/Inf gradient corrupts the step and spikes the next iteration's loss.
+            grad_norm, grad_bad = self._grad_norm_and_finiteness()
             if grad_bad and grad_nan_step is None:
                 grad_nan_step = epoch
                 wandb_summary(self.config, {"train/grad_nan_detected": True,
                                             "train/grad_nan_first_step": epoch})
 
-            # --- Stability guards (optional; both disabled by default) ---
-            # Skip the step on a non-finite gradient so one bad batch cannot
-            # corrupt the weights; otherwise optionally clip the gradient norm.
-            if skip_nonfinite and grad_bad:
-                n_grad_skips += 1  # Leave weights unchanged; grads cleared next iter.
-            else:
-                if grad_clip and grad_clip > 0:
-                    torch.nn.utils.clip_grad_norm_(self.parameters(), grad_clip)
-                optimiser.step()
+            # Optional stability guards (skip non-finite step / clip); off by default.
+            if not self._optimiser_step(optimiser, grad_bad):
+                n_grad_skips += 1
 
             noise = self.Base_GP_Model.likelihood.noise.item()
             try:
@@ -259,6 +227,92 @@ class ExactSPModel(torch.nn.Module):
         self.save_checkpoint()
 
 
+    def _train_loss(self, inputs, labels, mll):
+        """One training forward pass -> (loss, nll_g, nll_s).
+
+        loss is the sum of the GP marginal NLL and the SquareNet NLL.
+        """
+        ## Latent representation of the inputs.
+        z = self.Backbone(inputs)
+
+        ## GP posterior predictive at the latents.
+        self.Base_GP_Model.set_train_data(inputs = z, targets = labels, strict = False)
+        GP_pred = self.Base_GP_Model(z)
+
+        ## Combined GP + SquareNet negative log-likelihood.
+        nll_g = - mll(GP_pred, self.Base_GP_Model.train_targets)
+        nll_s = self.SquareNet.compute_NLL(feature = z, label = labels)
+        return nll_g + nll_s, nll_g, nll_s
+
+
+    def _grad_norm_and_finiteness(self):
+        """Return (L2 norm of all parameter grads, whether any grad is non-finite)."""
+        grad_sq = 0.0
+        grad_bad = False
+        for p in self.parameters():
+            if p.grad is not None:
+                g = p.grad.detach()
+                if not torch.isfinite(g).all():
+                    grad_bad = True
+                grad_sq += float(g.pow(2).sum())
+        return grad_sq ** 0.5, grad_bad
+
+
+    def _optimiser_step(self, optimiser, grad_bad):
+        """Take an optimiser step under the optional stability guards.
+
+        Returns True if a step was taken, False if it was skipped because the
+        gradient was non-finite and skip_nonfinite_grad is enabled.
+        """
+        skip_nonfinite = getattr(self.config, "skip_nonfinite_grad", False)
+        grad_clip = getattr(self.config, "grad_clip", 0.0)
+        if skip_nonfinite and grad_bad:
+            return False                      # leave weights unchanged; grads cleared next iter
+        if grad_clip and grad_clip > 0:
+            torch.nn.utils.clip_grad_norm_(self.parameters(), grad_clip)
+        optimiser.step()
+        return True
+
+
+    def _track_best(self, metric_key, epoch_key, value, epoch, ckpt_suffix):
+        """Record a new best value and checkpoint it when `value` improves."""
+        if value < self.results[metric_key]:
+            self.results[metric_key] = value
+            self.results[epoch_key] = epoch
+            self.save_checkpoint(model_name = self.config.exp_name + ckpt_suffix)
+
+
+    def _append_val_curve(self, epoch, id_nll, ood_nll, balanced_nll):
+        """Append one row to the periodic-eval curve CSV named by SNEFY_VAL_CSV, if set.
+
+        Used by W&B-free runs that trace NLL vs step to find the best training length.
+        """
+        val_csv = os.environ.get("SNEFY_VAL_CSV")
+        if not val_csv:
+            return
+        newf = not os.path.exists(val_csv)
+        with open(val_csv, "a") as vfh:
+            if newf:
+                vfh.write("step,id_nll,ood_nll,balanced_nll\n")
+            vfh.write("{},{},{},{}\n".format(
+                epoch, float(id_nll), float(ood_nll), float(balanced_nll)))
+
+
+    def _eval_step_nll(self, x_support, y_support, x_query, y_query, mll):
+        """Condition the GP on the support set and return the combined query NLL (float)."""
+        ## Update the GP's support data.
+        z_support = self.Backbone(x_support).detach()
+        self.Base_GP_Model.train()
+        self.Base_GP_Model.set_train_data(inputs = z_support, targets = y_support, strict = False)
+        self.Base_GP_Model.eval()
+
+        ## Query latents and combined NLL.
+        z_query = self.Backbone(x_query).detach()
+        nll_g = - mll(self.Base_GP_Model(z_query), y_query)
+        nll_s = self.SquareNet.compute_NLL(feature = z_query, label = y_query)
+        return (nll_g + nll_s).item()
+
+
     def validate(self, epoch):
         # Use a lighter eval budget during periodic validation (if configured),
         # so monitoring does not dominate training time.
@@ -268,52 +322,29 @@ class ExactSPModel(torch.nn.Module):
             self.config.iter_test = vit
 
         if self.config.dataset_name in ['sines', 'mixed_noise_sines', 'NDX100', 'EEG', 'Power']:
-            # Train on only in-distribution data, and evaluate on both in-distribution and out-of-distribution data.
+            # Train on in-distribution data only; evaluate on both in- and out-of-distribution.
             cur_id_nll = self.evaluate(require_results = True)
-            if cur_id_nll < self.results["best_id_nll"]:
-                self.results["best_id_nll"] = cur_id_nll
-                self.results["best_id_epoch"] = epoch
-                self.save_checkpoint(model_name = self.config.exp_name + "_best_id")
-            self.config.in_range = False
+            self._track_best("best_id_nll", "best_id_epoch", cur_id_nll, epoch, "_best_id")
 
+            self.config.in_range = False
             cur_ood_nll = self.evaluate(require_results = True)
-            if cur_ood_nll < self.results["best_ood_nll"]:
-                self.results["best_ood_nll"] = cur_ood_nll
-                self.results["best_ood_epoch"] = epoch
-                self.save_checkpoint(model_name = self.config.exp_name + "_best_ood")
+            self._track_best("best_ood_nll", "best_ood_epoch", cur_ood_nll, epoch, "_best_ood")
             self.config.in_range = True
 
             cur_balanced_nll = cur_id_nll + cur_ood_nll
-            if cur_balanced_nll < self.results["best_balanced_nll"]:
-                self.results["best_balanced_nll"] = cur_balanced_nll
-                self.results["best_balanced_epoch"] = epoch
-                self.save_checkpoint(model_name = self.config.exp_name + "_best_balanced")
+            self._track_best("best_balanced_nll", "best_balanced_epoch", cur_balanced_nll, epoch, "_best_balanced")
 
             wandb_log(self.config,
                       {"val/id_nll": cur_id_nll,
                        "val/ood_nll": cur_ood_nll,
                        "val/balanced_nll": cur_balanced_nll},
                       step = epoch)
-
-            # Optional CSV sink for the periodic-eval curve (used for W&B-free runs
-            # that trace NLL vs step to find the best training length).
-            val_csv = os.environ.get("SNEFY_VAL_CSV")
-            if val_csv:
-                newf = not os.path.exists(val_csv)
-                with open(val_csv, "a") as vfh:
-                    if newf:
-                        vfh.write("step,id_nll,ood_nll,balanced_nll\n")
-                    vfh.write("{},{},{},{}\n".format(
-                        epoch, float(cur_id_nll), float(cur_ood_nll), float(cur_balanced_nll)))
+            self._append_val_curve(epoch, cur_id_nll, cur_ood_nll, cur_balanced_nll)
 
         elif self.config.dataset_name in ['QMUL']:
-            # In-distribution and out-of-distribution experiments on QMUL dataset are independent.
+            # In- and out-of-distribution QMUL experiments are independent.
             cur_nll = self.evaluate(require_results = True)
-            if cur_nll < self.results["best_nll"]:
-                self.results["best_nll"] = cur_nll
-                self.results["best_epoch"] = epoch
-                self.save_checkpoint(model_name = self.config.exp_name + "_best")
-
+            self._track_best("best_nll", "best_epoch", cur_nll, epoch, "_best")
             wandb_log(self.config, {"val/nll": cur_nll}, step = epoch)
         else:
             raise NameError("Evaluation on [{}] dataset is not supported.".format(self.config.dataset_name))
@@ -340,21 +371,7 @@ class ExactSPModel(torch.nn.Module):
 
         for epoch in pbar:
             x_support, y_support, x_query, y_query = test_data_loader.sample_data()
-
-            ## Update the GP's support data.
-            z_support = self.Backbone(x_support).detach()
-            self.Base_GP_Model.train()
-            self.Base_GP_Model.set_train_data(inputs = z_support, targets = y_support, strict = False)  
-            self.Base_GP_Model.eval()
-
-            ## Obtain inputs' latent representations
-            z_query = self.Backbone(x_query).detach()
-
-            ## Compute NLL from GP and SP.
-            nll_g = - mll(self.Base_GP_Model(z_query), y_query)
-            nll_s = self.SquareNet.compute_NLL(feature = z_query, label = y_query)
-            nll = nll_g + nll_s
-            nll_list.append(nll.item())
+            nll_list.append(self._eval_step_nll(x_support, y_support, x_query, y_query, mll))
 
         mean_nll = np.mean(nll_list)
         std_nll = np.std(nll_list)
