@@ -4,7 +4,9 @@ import numpy as np
 
 from PIL import Image
 from torchvision import transforms
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import Dataset
+
+from data.base import BaseDataLoader
 
 
 TRAIN_PERSON = ['DennisPNoGlassesGrey', 'JohnGrey', 'SimonBGrey', 'SeanGGrey', 'DanJGrey',
@@ -15,39 +17,10 @@ TRAIN_PERSON = ['DennisPNoGlassesGrey', 'JohnGrey', 'SimonBGrey', 'SeanGGrey', '
 TEST_PERSON  = ['RichardBGrey', 'TasosHGrey', 'SarahLGrey', 'AndreeaVGrey', 'YogeshRGrey']
 
 
-class QMUL_Data_Loader():
+class QMUL_Data_Loader(BaseDataLoader):
     """QMUL Dataloader."""
-    def __init__(self, config):
-        # Dataloader attribute.
-        self.batch_size = 1
-
-        # Dataloder parameter.
-        self.config = config
-
-        # Setup dataloader.
-        self.loader = iter(DataLoader(dataset = QMUL_Dataset(config = config), 
-                                      batch_size = self.batch_size, 
-                                      shuffle = True))
-
-    def sample_data(self):
-        """Sample a batch of data.
-        Returns:
-        --------
-        inputs (torch.Tensor):   -size: [QMUL_Dataset.query_num, 3, 100, 100];   -dtype: torch.float32;
-        labels (torch.Tensor):   -size: [QMUL_Dataset.query_num];                -dtype: torch.float32;
-        """
-        try:
-            inputs, labels = next(self.loader)
-        except StopIteration:
-            self.loader= iter(DataLoader(dataset = QMUL_Dataset(config = self.config), 
-                                         batch_size = self.batch_size, 
-                                         shuffle = True))
-            inputs, labels = next(self.loader)
-
-        inputs = inputs.squeeze(0)
-        labels = labels.squeeze(0)
-
-        return inputs, labels
+    def make_dataset(self):
+        return QMUL_Dataset(config = self.config)
 
 
 class QMUL_Dataset(Dataset):

@@ -5,54 +5,15 @@ import os
 
 from sklearn import preprocessing
 from sklearn.model_selection import train_test_split
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import Dataset
 
-import pdb
+from data.base import BaseDataLoader
 
-class Power_Data_Loader():
-    """
-    Power Dataloader.
-    """
-    def __init__(self, config):
-        # Dataloader attributes.
-        self.BATCH_SIZE = 1
 
-        # Dataloader parameters.
-        self.config = config
-
-        # Optional dedicated RNG for batch-order, decoupled from the global
-        # (model-init) seed. When config.data_seed is None the loader falls back
-        # to the global RNG, reproducing the original coupled behaviour exactly.
-        _ds = getattr(config, "data_seed", None)
-        self._gen = torch.Generator().manual_seed(int(_ds)) if _ds is not None else None
-
-        # Setup the Power (NGGP) dataset for the data loader.
-        self.data_loader = iter(DataLoader(dataset    = Power_Dataset(config = config),
-                                           batch_size = self.BATCH_SIZE,
-                                           shuffle    = True,
-                                           generator  = self._gen))
-        
-    def sample_data(self):
-        """
-        Sample a batch of data.
-
-        Returns:
-            torch.Tensor (inputs):   -size: [10, 1];   -type: torch.float32;
-            torch.Tensor (labels):   -size: [10];      -type: torch.float32;
-        """
-        try:
-            inputs, labels = next(self.data_loader)
-        except StopIteration:
-            self.data_loader = iter(DataLoader(dataset    = Power_Dataset(config = self.config),
-                                               batch_size = self.BATCH_SIZE,
-                                               shuffle    = True,
-                                               generator  = self._gen))
-            inputs, labels = next(self.data_loader)
-        inputs = inputs.squeeze(0)
-        labels = labels.squeeze(0)
-
-        return inputs, labels
-
+class Power_Data_Loader(BaseDataLoader):
+    """Power Dataloader."""
+    def make_dataset(self):
+        return Power_Dataset(config = self.config)
 
 
 class Power_Dataset(Dataset):
